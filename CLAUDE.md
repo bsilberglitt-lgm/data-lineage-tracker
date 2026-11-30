@@ -2747,6 +2747,13 @@ Two things worth keeping in mind here:
   runs on a machine nobody has configured is the only thing that can see an
   assumption about a configured machine.
 
+**The `v0.10.0` tag stays red, deliberately.** The fix lands after it, so that
+tag's CI run still shows the failure. Ben's call, and the reasoning: the
+application code at that tag is exactly what is running in production, and
+moving a published tag is worse than a red check on one. Do not mention it in a
+later release's notes either — it is a fact about one CI run, not about the
+software.
+
 #### A QR code can render perfectly and not scan
 
 Both faults that caused this were in how the image was *sized*, and neither is
@@ -2941,6 +2948,44 @@ survive being written down.**
 And `tools/harness_setup.py` **ignores its argument** — it always builds at
 `/tmp/h2` on port 8900. Passing a different path silently gets you the same
 harness.
+
+### The first adopter found a documentation contradiction, not a bug
+
+Another state installed from the public repository (November 2026) and reported
+this: the README says to create a `.env` with the administrator email and
+password, `INSTALL.md` said to just run `docker compose up`, and following them
+in that order produced a **failed first login**.
+
+Nothing in the code was wrong. `BOOTSTRAP_SUPERADMIN_EMAIL` acts **only while
+the database holds no accounts at all** — which `INSTALL.md`'s variable table
+did say, three sections below the quick start nobody reads past. Start once
+without it, `admin@example.gov` is created, and setting your own address
+afterward is a no-op with **nothing on screen or in the log** to say so. The
+symptom is a correct password being refused.
+
+Both documents now give the same first-run path, say "decide before the first
+start" where somebody is standing when it matters, and point at the recovery.
+Two general lessons:
+
+- **Two documents describing the same first five minutes will drift**, and the
+  reader meets the contradiction before they can tell which one is current.
+  Reminder 4 exists for staleness; this is a different failure — both files were
+  *accurate*, and following them in sequence still failed. When two documents
+  cover one procedure, one of them has to be the procedure and the other has to
+  defer to it.
+- **A setting that silently stops applying needs to say so at the moment it
+  stops.** The bootstrap no-op is the quietest failure in this project: it looks
+  exactly like a mistyped password. Worth revisiting if it ever costs anybody
+  else an evening — a line in the startup log saying "accounts already exist, so
+  BOOTSTRAP_SUPERADMIN_EMAIL was ignored" would have ended it in one restart.
+
+`INSTALL.md` also gained **Loading real schema metadata**, which is the other
+thing they asked about, and the point in it that is not obvious from the UI:
+the **entire uploaded `.sql` is stored** in `schema_snapshot.source_sql` so an
+import can be reverted, and nothing ever displays it back — so a dump carrying
+`INSERT` statements would put real data into the database and into all 45
+retained backups, invisibly. Say "schema-only script" out loud to anybody
+starting an import.
 
 ## Accessibility
 

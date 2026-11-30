@@ -99,9 +99,17 @@ Open **http://localhost:8765** and sign in with the email and password you put
 in `.env`. You will be made to choose a new password immediately, which is
 expected.
 
+> **Do the `.env` step before the first start.** The first SuperAdmin is
+> created only when the database holds no accounts at all, so setting
+> `BOOTSTRAP_SUPERADMIN_EMAIL` after a start that already created one does
+> nothing, and the sign-in fails with no explanation. If that has already
+> happened: `docker compose down -v && docker compose up` locally, or use the
+> reset in [`INSTALL.md`](INSTALL.md#recovery--when-nobody-can-sign-in) on a
+> deployment you cannot wipe.
+
 The `.env` step is optional — skip it and you get `admin@example.gov` with a
 generated password printed once in the startup log, which you then have to go
-and find. Setting it is easier.
+and find. Setting it first is easier.
 
 Migrations run on startup, and an empty database is seeded with a small
 **fictional** school district so there is something to look at. Everything in

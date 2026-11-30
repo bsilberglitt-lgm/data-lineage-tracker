@@ -31,14 +31,29 @@ image — the page is compiled in the browser.
 ```bash
 git clone https://github.com/bsilberglitt-lgm/data-lineage-tracker.git
 cd data-lineage-tracker
+cp .env.example .env     # set BOOTSTRAP_SUPERADMIN_EMAIL and _PASSWORD
 docker compose up
 ```
 
-Then open **http://localhost:8765**.
+Then open **http://localhost:8765** and sign in with what you put in `.env`.
+You will be made to change the password immediately.
 
-Sign in as `admin@example.gov`. The password is generated on first run and
-printed **once** in the output — look for it in the `docker compose up` log.
-You will be made to change it immediately.
+**Or skip the `.env` step** and sign in as `admin@example.gov`, whose password
+is generated on first run and printed **once** in the `docker compose up` log.
+Either way works; the first is easier because you are not hunting through a log
+for a password.
+
+> **Whichever you choose, decide before the first start.** The bootstrap
+> variables create the first SuperAdmin **only while the database holds no
+> accounts at all** (see [First run only](#first-run-only)). Start once without
+> them and `admin@example.gov` is created; setting your own address afterward
+> then does nothing at all, and the sign-in fails with nothing on screen or in
+> the log to say why. This is the first thing an adopting agency hit, following
+> the README and this file in the wrong order — both now say it.
+>
+> If it has already happened, `docker compose down -v` below starts over, and
+> [Recovery](#recovery--when-nobody-can-sign-in) covers a deployment you cannot
+> wipe.
 
 What you are looking at is **invented example data**: a small fictional
 district with eight systems, the flows between them, some data elements and
@@ -350,6 +365,50 @@ a temporary account to prove roles hold. Expect all checks to pass.
 It **cannot** catch a rendering fault — click through the application after any
 upgrade. `RELEASE_CHECKLIST.md` is the procedure this project uses and is worth
 reading even if you do not adopt it wholesale.
+
+---
+
+## Loading real schema metadata
+
+The **Upload schema** action on a Data Store system reads a `.sql` script and
+creates the tables and columns it finds, so governance can then be attached to
+real column names. Five things are worth knowing before you point it at
+production metadata.
+
+**Upload a schema-only script.** The parser reads `CREATE TABLE` and
+`ALTER TABLE … FOREIGN KEY` and nothing else — but **the whole file you upload
+is stored**, in `schema_snapshot.source_sql`, so that a bad import can be
+reverted. Nothing ever displays it back, and that is exactly why it is easy to
+forget: a dump containing `INSERT` statements would put that data in your
+database and in every nightly backup, invisibly. In SQL Server Management
+Studio, *Generate Scripts* with **Schema only**, or *Script Table as →
+CREATE To*. For the same reason, do not upload a file with a connection string
+or credential in its header comments.
+
+**The parser is narrow, and deliberately so.** It expects the bracketed T-SQL
+that SSMS emits (`[dbo].[Student]`). It is not a general SQL parser: PostgreSQL,
+MySQL or Oracle DDL will mostly fail rather than half-import, which is the
+better failure — but it means a non-SQL-Server source needs its DDL converted,
+or the tables entered by hand. The cap is 10 MB.
+
+**Governance is matched by name on re-upload** — `schema.table.column`. Upload a
+newer script and the classifications, definitions and owners you have attached
+follow the names across. The corollary is the thing to plan for: **a column
+renamed upstream arrives as a new column**, and whatever had been recorded about
+it stays behind on the old name. Worth knowing before a project that renames
+things.
+
+**A re-upload keeps the previous state as a snapshot**, so getting one wrong is
+recoverable: *Revert* restores what was there. Uploading is an **Editor**
+action; reverting is restricted to SuperAdmins, because it discards work
+somebody may have done since.
+
+**Do one system end to end before doing ten.** Import it, attach governance to a
+handful of columns, re-upload the same script, and confirm what you attached is
+still there. That exercises the whole path — including the name matching — on
+something small enough to inspect. Classifying columns as PII is much easier
+once the real names are in front of you, so import first and classify after,
+rather than preparing a list in a spreadsheet.
 
 ---
 
