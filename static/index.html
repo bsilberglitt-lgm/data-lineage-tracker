@@ -273,14 +273,33 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
   background: #fff3cd; color: #856404; border-radius: 3px; padding: 1px 6px;
   margin-left: 8px; }
 .sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; }
-.nav-item { padding: 10px 20px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.15s; }
+/* A nav item is a <button>, because the sidebar is the application's primary
+   navigation and a <div> with an onClick cannot be reached or operated from
+   the keyboard. Until 0.10.1 every one of these was a div: a keyboard-only
+   user could not open a single catalog, and the whole sidebar was absent from
+   the accessibility tree. The button resets below exist only to keep the
+   appearance identical to the div it replaced — if the sidebar ever looks
+   wrong after a change here, that is what they are for. */
+.nav-item { padding: 10px 20px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.15s;
+  width: 100%; background: none; border: 0; color: inherit; font-family: inherit; text-align: left; }
 .nav-item:hover { background: rgba(255,255,255,0.08); }
 .nav-item.active { background: rgba(255,255,255,0.15); border-left: 3px solid #5BA4E6; }
 .nav-icon { width: 18px; text-align: center; opacity: 0.7; }
 .nav-section { padding: 16px 20px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; opacity: 0.4; }
 .main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .toolbar { height: 48px; background: #fff; border-bottom: 1px solid #dde3ea; display: flex; align-items: center; padding: 0 20px; gap: 12px; flex-shrink: 0; }
-.toolbar-title { font-size: 15px; font-weight: 600; color: #1B3A5C; }
+/* An <h2>, so every screen has a heading naming what you are looking at. It
+   was a <span>, which left the application with exactly one heading in total
+   — the <h1> holding the product name — and nothing for a screen reader user
+   to navigate to. `margin: 0` because an h2 brings its own. */
+.toolbar-title { font-size: 15px; font-weight: 600; color: #1B3A5C; margin: 0; }
+
+/* Visible only when focused, which is the whole point: the first Tab from the
+   address bar offers a way past the sidebar's 17 links. Needs `main` to carry
+   tabindex="-1" or the jump moves the viewport without moving focus. */
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 400; background: #fff; color: #1B3A5C;
+  padding: 10px 16px; border: 2px solid #2E75B6; border-radius: 0 0 4px 0; font-size: 13px; font-weight: 600; text-decoration: none; }
+.skip-link:focus { left: 0; }
 .toolbar-spacer { flex: 1; }
 .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #ccc; background: #fff; font-size: 12px; cursor: pointer; transition: all 0.15s; }
 .btn:hover { background: #f5f5f5; }
@@ -292,6 +311,23 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .btn-danger { background: #fff; color: #c0392b; border-color: #c0392b; }
 .btn-danger:hover { background: #c0392b; color: #fff; }
 .btn-save:hover { background: #1e8c4c; }
+/* A busy control carries aria-disabled rather than disabled so that it keeps
+   focus — see offWhen. Both forms are styled together, so which one a call
+   site uses never changes how the button looks. Until this existed `.btn` had
+   no disabled styling at all, so a button mid-save looked entirely pressable
+   and only its label said otherwise. The hover rules are restated at higher
+   specificity because each variant's own :hover would otherwise light up a
+   control that is not going to respond. */
+.btn:disabled, .btn[aria-disabled="true"],
+.login-box .login-btn:disabled, .login-box .login-btn[aria-disabled="true"] {
+  opacity: 0.55; cursor: default; }
+.btn[aria-disabled="true"]:hover, .btn:disabled:hover { background: #fff; }
+.btn-primary[aria-disabled="true"]:hover, .btn-primary:disabled:hover { background: #2E75B6; }
+.btn-edit[aria-disabled="true"]:hover, .btn-edit:disabled:hover { background: #fff; }
+.btn-save[aria-disabled="true"]:hover, .btn-save:disabled:hover { background: #27ae60; }
+.btn-danger[aria-disabled="true"]:hover, .btn-danger:disabled:hover { background: #fff; color: #c0392b; }
+.login-box .login-btn[aria-disabled="true"]:hover,
+.login-box .login-btn:disabled:hover { background: #1B3A5C; }
 .content-area { flex: 1; display: flex; overflow: hidden; }
 .canvas-container { flex: 1; min-width: 0; position: relative; overflow: hidden; background: #f5f8fb; transition: all 0.25s ease; }
 .canvas-container svg { display: block; width: 100%; height: 100%; }
@@ -321,15 +357,26 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .badge-confidential { background: #f5b7b1; color: #78281f; }
 .badge-sensitive { background: #fdebd0; color: #7e5109; }
 .badge-public { background: #d5f5e3; color: #1a6b3c; }
-.system-node { cursor: grab; }
-.system-node:active { cursor: grabbing; }
+/* `locked` is set when the viewer cannot edit. The grab cursor is a promise
+   the application cannot keep for a Viewer — the node does not move, and the
+   server refuses the position write — so a control that looks draggable and
+   is not is a worse answer than one that looks inert. `.node-frame.locked`
+   below already said this; these two rules are on the GROUP, so they applied
+   over the top of it whatever the role. */
+.system-node:not(.locked) { cursor: grab; }
+.system-node:not(.locked):active { cursor: grabbing; }
 .system-node rect { rx: 10; ry: 10; transition: filter 0.15s; }
 .system-node:hover rect { filter: drop-shadow(0 4px 12px rgba(0,0,0,0.15)); }
 .system-node text { pointer-events: none; }
 .flow-line { cursor: pointer; }
-.flow-line:hover line { stroke-width: 4; }
+/* A flow is drawn as a <path>, so there is no <line> here to style. Two rules
+   matching `.flow-line line` sat here until 0.11.0 and had been dead since
+   waypoints arrived — a selector that matches nothing fails silently, which is
+   why they outlived the element they were written for. The selected and
+   adjusting colors come from the `stroke` ATTRIBUTE in the render, which is
+   also why nothing looked wrong. Style the path if a rule is ever wanted
+   again, and remember a stylesheet rule beats an attribute. */
 .flow-label { font-size: 10px; fill: #333f4a; cursor: pointer; user-select: none; }
-.flow-line.selected line { stroke: #D4772C; stroke-width: 4; }
 .system-node.selected rect { stroke: #D4772C; stroke-width: 3; }
 .table-view { padding: 20px; overflow-y: auto; flex: 1; }
 .data-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
@@ -371,9 +418,30 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .modal { background: #fff; border-radius: 12px; width: 600px; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
 .modal-header { padding: 20px 24px; border-bottom: 1px solid #eee; font-size: 16px; font-weight: 600; color: #1B3A5C; display: flex; justify-content: space-between; align-items: center; }
+/* The header's text is an <h2> so every dialog has a heading, and so that
+   `aria-labelledby` can point at the TEXT rather than at the header div — that
+   div also holds the close button, which is why names computed as
+   "Add System Close". It inherits everything, so the header looks unchanged. */
+.modal-header h2 { margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
 .modal-body { padding: 20px 24px; }
 .form-group { margin-bottom: 14px; }
-.form-group label { display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 4px; }
+/* `.group-label` is for a heading over a GROUP of controls rather than over
+   one — the export dialog's Format radios, the file named in the resource
+   edit window. Those were <label>s, which claim to name a control and name
+   nothing: a <label> with no `for` and no control inside it is read as plain
+   text, so the radio group had no name at all. They share this rule so the
+   two cannot drift apart visually. */
+.form-group label, .form-group .group-label { display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 4px; }
+/* The definition marker sits BESIDE the label, never inside it. Anything
+   inside a <label> joins the accessible name of the control that label names,
+   so a field carrying a definition announced as "Description i" — a name that
+   looks right on screen and is wrong to a screen reader. The row keeps the two
+   on one line and carries the label's bottom margin, so moving the marker out
+   changes nothing visually. Same reasoning as the dialog that named itself
+   "Add System Close": measure the computed name, do not read the markup. */
+.field-label-row { display: flex; align-items: center; margin-bottom: 4px; }
+.form-group .field-label-row label { margin-bottom: 0; }
+.check-with-info { display: flex; align-items: center; }
 .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; font-family: inherit; }
 .form-group textarea { min-height: 70px; resize: vertical; }
 .form-row { display: flex; gap: 12px; }
@@ -574,7 +642,11 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .drill-banner .drill-text { flex: 1; font-size: 12px; color: #1B3A5C; }
 .drill-banner .drill-text strong { display: block; font-size: 13px; margin-bottom: 2px; }
 .breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #555; }
-.breadcrumb .crumb-link { color: #2E75B6; cursor: pointer; font-weight: 500; }
+/* A <button> for the same reason the nav items are: this is the only way back
+   out of the schema drill-down, and as a <span> with an onClick it could not
+   be reached from the keyboard. */
+.breadcrumb .crumb-link { color: #2E75B6; cursor: pointer; font-weight: 500;
+  background: none; border: 0; padding: 0; font-family: inherit; font-size: inherit; }
 .breadcrumb .crumb-link:hover { text-decoration: underline; }
 .breadcrumb .crumb-sep { color: #bbb; }
 .schema-canvas { flex: 1; min-width: 0; position: relative; overflow: hidden; background: #eef2f7; cursor: grab; }
@@ -800,7 +872,7 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 /* Diagram nodes: the border band drags, the inside opens the details panel. */
 .system-node .node-frame { cursor: grab; }
 .system-node .node-frame.locked { cursor: default; }
-.system-node:active .node-frame { cursor: grabbing; }
+.system-node:not(.locked):active .node-frame { cursor: grabbing; }
 .system-node .node-body { cursor: pointer; }
 /* ===== Version badge ===== */
 .version-badge { position: fixed; right: 10px; bottom: 8px; z-index: 60; font-size: 10px;
@@ -894,12 +966,30 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
    The enrollment box is wider than the sign-in box because a QR code at a
    scannable size does not fit in 360px. */
 .login-box-wide { max-width: 460px; }
+/* The record name in a catalog row is a button, so a row can be opened from
+   the keyboard. Styled to be indistinguishable from the <strong> it replaced:
+   a row that suddenly looked like a link would be a visual change nobody
+   asked for. The underline on hover and focus is the one addition, and it is
+   what tells a mouse user the name is the thing to click. */
+.row-open { background: none; border: 0; padding: 0; margin: 0; font: inherit;
+  font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
+.row-open:hover, .row-open:focus-visible { text-decoration: underline; }
+
 /* `.check-inline` sets `gap: 6px`, which is right for a checkbox sitting in a
    form row among other fields and too tight on the sign-in screen, where the
    row stands on its own between an input and a button. Ben reported the
    30-day caption as too close to its box. The reused-CSS lesson again: the
-   class carries the spacing of the place it was written for. */
-.login-box .check-inline { gap: 10px; margin: 2px 0 12px; }
+   class carries the spacing of the place it was written for.
+
+   And `display: flex` has to be restated here, which is the whole reason the
+   first attempt did nothing. `.login-box label` is `display: block` at
+   specificity (0,1,1); `.check-inline`'s `display: flex` is (0,1,0) and loses.
+   So the gap was set on a block container, where `gap` has no meaning at all,
+   and the caption stayed jammed against its box exactly as reported. Measured
+   rather than guessed: the computed gap between the checkbox's right edge and
+   the start of the text was 0px. This is the same collision
+   `.form-group label.check-inline` above already exists to solve. */
+.login-box label.check-inline { display: flex; gap: 10px; margin: 2px 0 12px; }
 /* ===== The avatar cropper =====
    A square stage with a circular window cut out of a dimmed cover. The hole is
    made with `box-shadow` spreading outward from a border-radius circle rather
@@ -974,6 +1064,79 @@ input.input-fixed, input.input-fixed:focus {
 .rc-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 /* Recovery codes are the one thing in this app somebody prints, so the print
    stylesheet keeps them and drops the furniture around them. */
+/* The toggle and the scrim exist at every width and are shown only by the
+   breakpoint below, so nothing has to remember to hide them. */
+.nav-toggle { display: none; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid #ccc; border-radius: 6px;
+  background: #fff; color: #1B3A5C; font-size: 16px; line-height: 1; cursor: pointer;
+  flex-shrink: 0; }
+.nav-toggle:hover { background: #f5f5f5; }
+.nav-scrim { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  background: rgba(0,0,0,0.35); z-index: 90; border: 0; padding: 0; }
+
+/* ===== Narrow viewports: the sidebar becomes a toggle =====
+   WCAG 1.4.10 Reflow asks for content usable at 320 CSS px without scrolling
+   in two directions. The sidebar is a fixed 260px — 81% of 320 — so the
+   content was pushed off the right edge and the page scrolled sideways. Until
+   this, the only media query in the whole stylesheet was the print one.
+
+   **700px rather than 320**, because a breakpoint belongs where the layout
+   stops working rather than where the standard's threshold sits: 260px of
+   navigation beside a data table stops being reasonable well before 320, and
+   a tablet held in portrait wants the toggle anyway.
+
+   **`visibility: hidden` is what keeps the closed sidebar out of the tab
+   order.** A transform alone leaves all seventeen of its buttons focusable and
+   invisible, which is worse than having no breakpoint at all — the person
+   tabbing lands on controls nobody can see. It is also why the transition
+   names `visibility`: without it the property flips at the start of the slide
+   and the panel disappears before it has finished moving.
+
+   **The flyout is its own reflow failure at this width** — 480px of it — so it
+   goes over the content rather than beside it. Its z-index stays below the
+   modal overlay (100), `Tooltip` (200) and the `Combo` portal (300), because a
+   dropdown opened inside the flyout has to draw on top of it. */
+@media (max-width: 700px) {
+  .nav-toggle { display: inline-flex; }
+  .nav-scrim { display: block; }
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 95;
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s ease;
+    box-shadow: 2px 0 12px rgba(0,0,0,0.25); }
+  /* **The open state deliberately does NOT transition `visibility`**, and the
+     asymmetry is load-bearing. A transition applies to the state being moved
+     *to*, and `visibility` is a discrete property: transitioned, it flips
+     partway through the duration rather than at the start. So with it in this
+     list the sidebar stayed unfocusable for the first ~100ms of opening,
+     `.focus()` on the first nav item did nothing at all, and focus sat on the
+     toggle — measured, because `.focus()` failing is completely silent.
+     Leaving it out here makes the open instant and keeps the delayed version
+     on the closing side, which is where it was wanted: without it the panel
+     would vanish before it had finished sliding away. */
+  .sidebar.nav-open { transform: none; visibility: visible;
+    transition: transform 0.2s ease; }
+  .detail-panel { position: fixed; top: 0; right: 0; bottom: 0;
+    width: 100%; max-width: 100%; z-index: 50; }
+
+  /* **Both bars have to wrap, and this is the part that mattered more than
+     the sidebar.** `.main-area` is `overflow: hidden`, and measuring a real
+     320px viewport found it reporting a 630px scroll width — so Add Flow, Add
+     Task, Export, both zoom buttons and the whole user menu were **clipped
+     and unreachable by any means**. A horizontal scrollbar is a 1.4.10
+     failure; a control that is drawn outside a clipping container is worse,
+     because there is no gesture that gets you to it. Nothing announced it and
+     no check could see it: the markup is valid and the buttons exist.
+
+     The toolbar grows rather than truncating, so the view title and the
+     signed-in person both stay readable; `min-width: 0` is what lets the
+     heading shrink instead of shouldering the chip off the edge. */
+  .toolbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 48px;
+    flex-wrap: wrap; }
+  .toolbar-title, .breadcrumb { min-width: 0; }
+  .stats-bar { flex-wrap: wrap; gap: 14px; height: auto; }
+  .stats-actions { flex-wrap: wrap; margin-left: 0; }
+}
+
 @media print {
   .rc-actions, .login-sub, .check-inline { display: none; }
   .rc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1299,8 +1462,22 @@ const roleAtLeast = (role, minimum) =>
 // as text, with blanks always sorted last.
 function useSort(rows, initialKey, initialDir) {
   const [sort, setSort] = useState({ key: initialKey || null, dir: initialDir || 'asc' });
-  const toggle = (key) => setSort(s =>
-    s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' });
+  /* The next state is computed once and both stored and announced, so the
+     words and the table cannot disagree — announcing from inside the updater
+     would be a side effect in a reducer, which React is free to run twice.
+     Reading `sort` directly is safe here because a sort is one deliberate
+     gesture, never a burst. The label comes from the caller because only the
+     header knows it; a toggle with no label still sorts, silently. */
+  const toggle = (key, label) => {
+    const next = sort.key === key
+      ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' }
+      : { key, dir: 'asc' };
+    setSort(next);
+    if (label) {
+      announce(`Sorted by ${label}, ` +
+               (next.dir === 'asc' ? 'ascending' : 'descending'));
+    }
+  };
 
   const sorted = React.useMemo(() => {
     if (!sort.key) return rows;
@@ -1329,8 +1506,8 @@ function SortHeader({ label, sortKey, sort, toggle, style }) {
   const active = sort.key === sortKey;
   return (
     <th className={`sortable ${active ? 'sorted' : ''}`} style={style}
-        onClick={() => toggle(sortKey)} role="columnheader" tabIndex={0}
-        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(sortKey); } }}
+        onClick={() => toggle(sortKey, label)} role="columnheader" tabIndex={0}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(sortKey, label); } }}
         aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
         title={`Sort by ${label}`}>
       {label}<span className="sort-arrow">{active ? (sort.dir === 'asc' ? '▲' : '▼') : '▴▾'}</span>
@@ -1340,6 +1517,14 @@ function SortHeader({ label, sortKey, sort, toggle, style }) {
 
 // Contributor references are stored as IDs; show the person's name with the ID
 // in parentheses so the record is still easy to spot.
+// "3 items" and "1 item", never "3 item(s)". The parenthetical plural is a
+// way of not deciding, and every place this is used already knows the number —
+// so the only thing it saves is the author's keystrokes, at the cost of every
+// reader's. `one` is supplied where the plural is not a bare "s".
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : (many || one + 's')}`;
+}
+
 // A contributor reference, shown as a person rather than as a key. The
 // identifier used to be all you got — "CON-003" in a governance field tells a
 // reader nothing and gives them no way to ask the person a question.
@@ -3042,8 +3227,8 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
       <svg ref={svgRef} role="img"
            aria-label={`Data lineage diagram: ${systems.length} systems and ${flows.length} data flows.`
              + (systems.some(s=>s.change_state && s.change_state!=='unchanged') || flows.some(f=>f.change_state && f.change_state!=='unchanged')
-                ? ` This is a scenario: ${systems.filter(s=>s.change_state==='proposed').length + flows.filter(f=>f.change_state==='proposed').length} proposed item(s) are drawn with a dashed outline and `
-                  + `${systems.filter(s=>s.change_state==='removed').length + flows.filter(f=>f.change_state==='removed').length} item(s) being retired are faded.`
+                ? ` This is a scenario: ${plural(systems.filter(s=>s.change_state==='proposed').length + flows.filter(f=>f.change_state==='proposed').length, 'proposed item')} drawn with a dashed outline and `
+                  + `${plural(systems.filter(s=>s.change_state==='removed').length + flows.filter(f=>f.change_state==='removed').length, 'item')} being retired, faded.`
                 : '')
              + ' The Systems and Data Flows tables in the sidebar list the same information.'}
            onMouseDown={(e) => { setAdjustFlow(null); handleMouseDown(e, null); }}
@@ -3124,7 +3309,8 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
             const c = getColor(sys.system_type);
             const isSel = selected && selected.type === 'system' && selected.id === sys.system_id;
             return (
-              <g key={sys.system_id} className={`system-node ${isSel?'selected':''}`}
+              <g key={sys.system_id}
+                 className={`system-node ${isSel?'selected':''} ${canEdit ? '' : 'locked'}`}
                  opacity={sys.change_state==='removed' ? 0.45 : 1}
                  onDoubleClick={(e)=>{e.stopPropagation(); if(sys.schema_table_count>0 && onDrill) onDrill(sys.system_id);}}
                  transform={`translate(${sys.x_pos},${sys.y_pos})`}>
@@ -3593,6 +3779,174 @@ function GovReadField({ label, field, gov, contributors }) {
   );
 }
 
+/* A control must not be `disabled` by the press that activated it. A disabled
+   element cannot hold focus, so the browser drops focus to <body>, and a
+   screen reader announces that jump with a sound and abandons whatever it was
+   reading — which, on a form, is the role="alert" the press was about to
+   produce. Ben heard exactly that on a failed sign-in with VoiceOver running:
+   "In-", a bell, then silence. The live regions added for 4.1.3 are what made
+   a long-standing defect audible.
+
+   So a control that becomes unavailable BECAUSE it was pressed — a save in
+   flight, a pagination button that has reached the end of the list — spreads
+   this instead. `aria-disabled` announces it as unavailable and leaves it
+   focusable, and the guarded handler is what actually stops the second press;
+   the attribute does not, which is the thing to remember when editing a call
+   site. For a `type="submit"` button the guard has to be in the submit
+   handler as well, because aria-disabled does not stop a form submitting.
+
+   A control that was ALREADY unavailable before the press keeps plain
+   `disabled` — Sign In with an empty password, a field locked by the system.
+   Nothing is focused on it at the moment it changes, so there is nothing to
+   lose, and `disabled` is the stronger guarantee. Where a condition is both
+   (`busy || !code`) the busy half moves here and the rest stays behind.
+
+   Both forms are styled identically; see [aria-disabled="true"] beside .btn. */
+function offWhen(off, onClick) {
+  return {
+    'aria-disabled': off ? 'true' : undefined,
+    onClick: e => {
+      if (off) { e.preventDefault(); return; }
+      if (onClick) onClick(e);
+    },
+  };
+}
+
+/* ===== Dialog behavior =====
+   Nineteen hand-rolled `.modal-overlay` call sites, none of which managed
+   focus: opening a window left focus outside it, Tab walked out the back into
+   the page behind, Escape did nothing, and closing dropped focus on `<body>`.
+
+   **A hook on the element that already exists, not a wrapper component.**
+   Replacing two opening and two closing divs at nineteen sites is exactly the
+   splice `check_jsx.py` has already passed once with orphaned tags left behind
+   (see the note on it above), and a mis-paired tag in this file is a blank
+   page. A `ref` plus one hook call per component changes no structure at all,
+   so the scan's weakness is never in play.
+
+   `open` is a parameter rather than something inferred, because several of
+   these overlays are rendered conditionally *inside* a larger component —
+   `ReleasesScreen`, `ResourcesSection`, both type editors — where calling a
+   hook at the call site would be a conditional hook. The hook therefore sits
+   at the top of the component unconditionally and watches the flag.
+
+   Five behaviors, and the two subtleties are in the key handler:
+
+   - **Focus moves to the dialog itself**, not to its first control, which is
+     the close button in every one of these. Focusing the container is what
+     makes a screen reader read the dialog's name and role before its contents;
+     Tab then goes to the first control. `tabindex="-1"` is set here rather
+     than at nineteen call sites, which is also why it is set defensively.
+   - **Focus returns to whatever opened it** on close, with the same guard the
+     flyout uses: still in the document, and not `<body>`.
+   - **Tab is contained**, wrapping at both ends. Without it the next Tab from
+     the last control goes to the page behind, which is still fully operable —
+     so the dialog is modal to the eye and not to the keyboard.
+   - **Escape closes — unless something nested already handled it.**
+     `Combo` calls `preventDefault()` on Escape when its list is open and does
+     *not* stop propagation, so a naive handler here would close the whole
+     window when the person only meant to dismiss a dropdown. Reading
+     `defaultPrevented` is what distinguishes the two, and it needs no change
+     to `Combo`: anything that consumed the key has said so.
+   - **The listener is on `document`, and two guards decide whose key it is.**
+     See the note at it: listening on the overlay runs before React's own
+     handlers, so nothing nested has had a chance to claim the key yet.
+
+   **`inert` on the background is deliberately NOT here**, which is a
+   departure from what the roadmap promised. These dialogs render inside
+   `.app`, so inerting the app root would inert the dialog with it, and doing
+   it properly means portaling all nineteen out of the tree — a far larger
+   change than this one, for something `aria-modal="true"` plus a real focus
+   trap already covers. Worth revisiting only if the dialogs move to a portal
+   for some other reason. */
+const DIALOG_FOCUSABLE = [
+  'a[href]', 'button:not([disabled])', 'input:not([disabled])',
+  'select:not([disabled])', 'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function useDialog(open, onClose) {
+  const ref = useRef(null);
+  // Held in a ref so a handler that is a fresh closure every render does not
+  // tear the listeners down and put them back on each one.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    const node = ref.current;
+    if (!node) return;
+    const dlg = node.querySelector('.modal') || node;
+    const opener = document.activeElement;
+    if (!dlg.hasAttribute('tabindex')) dlg.setAttribute('tabindex', '-1');
+    dlg.focus();
+
+    /* **On `document`, not on the overlay, and that ordering is the whole
+       reason.** React attaches its handlers at the root container, which is
+       *above* every overlay — so a native listener on the overlay runs
+       BEFORE React's, and `e.defaultPrevented` is still false at that point.
+       Measured: one Escape closed the Combo dropdown and the whole window
+       together, because `Combo` had not had its turn yet. A listener on
+       `document` bubbles last, so by the time it runs anything nested that
+       consumed the key has said so.
+
+       Two guards replace the `stopPropagation` that is no longer meaningful
+       once every dialog listens at the same node: the event has to have come
+       from inside THIS dialog, and this dialog must not contain another one —
+       which is what makes a `ConfirmDialog` opened from inside a window close
+       only itself. */
+    /* `document` and `<body>` count as inside: a key pressed while nothing in
+       particular has focus — after a click on the backdrop, say — belongs to
+       the dialog on screen rather than to nobody. Without that clause Escape
+       was dead in exactly the state a stray click leaves you in. */
+    const mine = (e) =>
+      (node.contains(e.target) || e.target === document ||
+       e.target === document.body) &&
+      !node.querySelector('.modal-overlay');
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (e.defaultPrevented || !mine(e)) return;
+        e.preventDefault();
+        if (closeRef.current) closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !mine(e)) return;
+      const items = Array.prototype.slice
+        .call(dlg.querySelectorAll(DIALOG_FOCUSABLE))
+        .filter(el => el.offsetParent !== null);
+      if (!items.length) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1];
+      const here = document.activeElement;
+      if (!dlg.contains(here)) {
+        // Focus had fallen outside — a Tab from here would walk into the page
+        // behind rather than through the dialog.
+        e.preventDefault(); (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && (here === first || here === dlg)) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && here === last) {
+        e.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      /* The opener is often gone by now rather than merely unfocused: "Your
+         profile" is a menu item, and the menu closes with the dialog opening.
+         So the same fallback the flyout uses — the main region, which carries
+         `tabIndex -1` for the skip link — because leaving focus on `<body>` is
+         the failure this is here to prevent. */
+      const back = (opener && opener !== document.body &&
+                    document.contains(opener) && opener.focus)
+        ? opener : document.getElementById('main-content');
+      if (back && back.focus) back.focus();
+    };
+  }, [open]);
+
+  return ref;
+}
+
 // ===== Inline Edit Helpers =====
 // Returns true when this field has been turned off for the record type the
 // surrounding panel is showing. The four components below know only the label
@@ -3893,13 +4247,36 @@ function Combo({ id, value, options, onChange, invalid, placeholder, disabled,
   );
 }
 
-function EditField({ label, value, onChange, type, options, invalid, min, max }) {
+// `ariaLabel` exists for the two fields that sit alone inside a
+// CollapsibleSection whose title IS their label — Notes, and a data flow's
+// Known Issues. They pass `label=""` on purpose, because rendering "Notes"
+// beside a field already under a "Notes" heading reads as a mistake. The
+// empty label left them with `aria-label=""`, which is no name at all, so the
+// section's word is passed here instead: named for a screen reader, unchanged
+// on screen.
+function EditField({ label, ariaLabel, value, onChange, type, options, invalid, min, max }) {
   if (useFieldHidden(label)) return null;
+  const name = ariaLabel || label;
   const bad = invalid ? ' field-error' : '';
   const note = invalid ? <div className="field-error-msg">This field is required</div> : null;
+  // Every branch below carries `aria-label={name}`, and the reason is the
+  // same one the checkbox branch gives further down: the visible label is a
+  // <span>, not a <label>, so nothing connects it to the control except
+  // sitting next to it on screen. Three branches were missing it until
+  // 0.10.1 — textarea, date and the plain text input — which left 11 of the
+  // 24 fields in a system's edit view with no accessible name at all, while
+  // the select and checkbox branches were correct. The omission was invisible
+  // because the label is right there to look at.
+  //
+  // Not a real <label htmlFor>, which would be better in principle: the
+  // visible label contains <FieldInfo>, the interactive definition marker, and
+  // a <label> wrapping a control captures clicks meant for that marker and
+  // nests one control inside another's label. `aria-label` names the field
+  // without disturbing either.
   if (type === 'textarea') return (
     <div className="edit-field-row"><span className="field-label">{label}<FieldInfo label={label} /></span>
       <div style={{flex:1}}><textarea className={'edit-textarea'+bad} value={value||''}
+        aria-label={name}
         aria-invalid={!!invalid} onChange={e=>onChange(e.target.value)} />{note}</div></div>
   );
   // An option may be a plain string or a {value,label} pair. It was strings
@@ -3929,7 +4306,7 @@ function EditField({ label, value, onChange, type, options, invalid, min, max })
   if (type === 'checkbox') return (
     <div className="edit-field-row"><span className="field-label">{label}<FieldInfo label={label} /></span>
       <div style={{flex:1}}>
-        <input type="checkbox" checked={!!value} aria-label={label}
+        <input type="checkbox" checked={!!value} aria-label={name}
                onChange={e=>onChange(e.target.checked?1:0)} />
       </div></div>
   );
@@ -3946,11 +4323,13 @@ function EditField({ label, value, onChange, type, options, invalid, min, max })
     <div className="edit-field-row"><span className="field-label">{label}<FieldInfo label={label} /></span>
       <div style={{flex:1}}><input type="date" className={'edit-input'+bad} value={value||''}
         min={min || undefined} max={max || undefined}
+        aria-label={name}
         aria-invalid={!!invalid} onChange={e=>onChange(e.target.value)} />{note}</div></div>
   );
   return (
     <div className="edit-field-row"><span className="field-label">{label}<FieldInfo label={label} /></span>
       <div style={{flex:1}}><input className={'edit-input'+bad} value={value||''}
+        aria-label={name}
         aria-invalid={!!invalid} onChange={e=>onChange(e.target.value)} />{note}</div></div>
   );
 }
@@ -3996,7 +4375,7 @@ const PANEL_REQUIRED = {
 };
 
 // ===== Detail Panel with Edit =====
-function DetailPanel({ data, type, fieldMeta, onClose, onSave, onDelete, onRetire, systems, flows, tasks, taskTypes, onCopyTask, onDrill, canEdit, notify, contributors, isAdmin, isSuper, systemTypes, onSchemaChanged, inScenario, onSetHidden, onResetRoute }) {
+function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelete, onRetire, systems, flows, tasks, taskTypes, onCopyTask, onDrill, canEdit, notify, contributors, isAdmin, isSuper, systemTypes, onSchemaChanged, inScenario, onSetHidden, onResetRoute }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [missing, setMissing] = useState([]);
@@ -4022,6 +4401,54 @@ function DetailPanel({ data, type, fieldMeta, onClose, onSave, onDelete, onRetir
     [type, fieldMeta]);
   const bodyRef = useRef(null);
   const isOpen = !!data;
+
+  /* Opening a record announced nothing and left focus where it was, so from
+     the keyboard the only evidence that anything had happened was that the
+     next few Tab presses went somewhere new. Moving focus to the panel's
+     heading answers both at once: the heading is read, which says which
+     record opened, and the next Tab is inside the panel rather than wherever
+     the person was standing.
+
+     Keyed on `focusKey` — the record's identity, which the app shell already
+     computes for selection — and NOT on the panel re-rendering. Pressing Edit
+     changes this heading's text and must not pull focus off whatever control
+     the person reached for; a save must not either. Only a different record
+     moves focus.
+
+     `tabIndex={-1}` makes a heading focusable without putting it in the tab
+     order, which is the whole point: it is a destination, not a stop.
+
+     **`isOpen` has to be a dependency, and that is the whole bug the first
+     version had.** Selecting a record sets the identity immediately and
+     *fetches* the record, so at the moment `focusKey` changes the panel is
+     still closed and there is no heading in the document — `headingRef.current`
+     was null, nothing was focused, and the measurement said focus had stayed on
+     `<body>`. The heading appears one render later, when the data lands. So the
+     effect watches both and `focusedKey` is what keeps it to once per record:
+     without it, every later `isOpen` render would pull focus back off whatever
+     the person had reached for. Cleared when the panel closes, so reopening the
+     same record focuses again.
+
+     **Switching between reading and editing counts as well**, which measuring
+     is what found: pressing Edit replaces the Edit button with Save and Cancel,
+     so the control that was just pressed leaves the document and focus falls to
+     `<body>` — the same defect `offWhen` exists to prevent, arriving by a third
+     route. A control cannot be left focused when the press removes it, so
+     `editing` is part of the key: the heading takes focus and reads
+     "Edit: <record>", which is both the announcement of the mode change and
+     somewhere for the next Tab to start from. Save and Cancel return the same
+     way. An ordinary re-render — typing in a field, a refresh — changes neither
+     half of the key and is left alone. */
+  const headingRef = useRef(null);
+  const focusedKey = useRef(null);
+  const modeKey = focusKey ? `${focusKey}|${editing ? 'edit' : 'read'}` : null;
+  useEffect(() => {
+    if (!modeKey) { focusedKey.current = null; return; }
+    if (!isOpen || !headingRef.current) return;
+    if (focusedKey.current === modeKey) return;
+    focusedKey.current = modeKey;
+    headingRef.current.focus();
+  }, [modeKey, isOpen]);
 
   useEffect(() => {
     // Reset per-record state when the panel switches records, or a dialog
@@ -4303,16 +4730,19 @@ function DetailPanel({ data, type, fieldMeta, onClose, onSave, onDelete, onRetir
       <EditField label="Last Training" value={form.last_training_date} onChange={v=>set('last_training_date',v)} />
     </CollapsibleSection>
     <CollapsibleSection title="Notes">
-      <EditField label="" value={form.notes} onChange={v=>set('notes',v)} type="textarea" />
+      <EditField label="" ariaLabel="Notes" value={form.notes} onChange={v=>set('notes',v)} type="textarea" />
     </CollapsibleSection>
   </>);
 
   return (
-    <div className={`detail-panel ${isOpen ? '' : 'closed'}`}>
+    <div className={`detail-panel ${isOpen ? '' : 'closed'}`}
+         role={isOpen ? 'region' : undefined}
+         aria-labelledby={isOpen ? 'detail-panel-title' : undefined}>
       {isOpen && <>
         <div className="panel-header">
           <div style={{flex:1, minWidth:0}}>
-            <h2>{editing ? `Edit: ${titleOf()}` : titleOf()}</h2>
+            <h2 id="detail-panel-title" tabIndex={-1} ref={headingRef}>
+              {editing ? `Edit: ${titleOf()}` : titleOf()}</h2>
             {/* A task's name says nothing about which flow or store it belongs
                 to, and that is the first thing you want to know when a flyout
                 opens from a circle on the diagram. */}
@@ -4330,8 +4760,7 @@ function DetailPanel({ data, type, fieldMeta, onClose, onSave, onDelete, onRetir
               the Data Steward on four systems". */}
           {!editing && isSuper && type === 'contributor' && !isDeactivated(data) &&
             <Tooltip text="Take this contributor out of circulation. Nothing is deleted and existing assignments are kept; they stop being offered when assigning an Owner or Data Steward.">
-              <button className="btn" disabled={refsBusy}
-                      onClick={loadReferences}>
+              <button className="btn" {...offWhen(refsBusy, loadReferences)}>
                 {refsBusy ? 'Checking…' : 'Deactivate'}
               </button>
             </Tooltip>}
@@ -4808,8 +5237,10 @@ function FlowEditView({ form, set, systems, contributors, missing, inScenario })
                  ({ value: s.system_id, label: systemOption(s) }))} /></div>
       <div className="edit-field-row"><span className="field-label">Name</span>
         <div style={{flex:1}}>
+          {/* Hand-written rather than an EditField, so it needs its own
+              aria-label — the <span> beside it is not a <label>. */}
           <input className={'edit-input' + (bad('name') ? ' field-error' : '')}
-                 value={form.name || ''} aria-invalid={bad('name')}
+                 value={form.name || ''} aria-invalid={bad('name')} aria-label="Name"
                  onChange={e=>set('name', e.target.value)} />
           {bad('name') && <div className="field-error-msg">This field is required</div>}
           {nameIsGenerated && form.name && !bad('name') &&
@@ -4820,6 +5251,7 @@ function FlowEditView({ form, set, systems, contributors, missing, inScenario })
       <div className="edit-field-row"><span className="field-label">Display Name</span>
         <div style={{flex:1}}>
           <input className="edit-input" value={form.display_name || ''} maxLength={20}
+                 aria-label="Display Name"
                  placeholder="Optional — shown on the diagram instead of the ID"
                  onChange={e=>set('display_name', e.target.value)} />
           <div className="gov-hint">
@@ -4878,7 +5310,7 @@ function FlowEditView({ form, set, systems, contributors, missing, inScenario })
     </CollapsibleSection>
 
     <CollapsibleSection title="Known Issues" defaultOpen={false}>
-      <EditField label="" value={form.known_issues} onChange={v=>set('known_issues',v)} type="textarea" />
+      <EditField label="" ariaLabel="Known issues" value={form.known_issues} onChange={v=>set('known_issues',v)} type="textarea" />
     </CollapsibleSection>
   </>);
 }
@@ -5101,10 +5533,13 @@ function AddSystemModal({ onClose, onSave, systems, systemTypes, inScenario }) {
     { key: 'managed_by', label: 'Managed By' },
   ].concat(form.system_type === 'Manual Entry'
       ? [{ key: 'target_system_id', label: 'Target data store' }] : []), bodyRef);
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="add-sys-title">
-      <div className="modal-header" id="add-sys-title">Add System
+      <div className="modal-header">
+        <h2 id="add-sys-title">Add System</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body" ref={bodyRef}>
         {req.summary(form) && <div className="form-error-summary" role="alert">{req.summary(form)}</div>}
@@ -5276,10 +5711,13 @@ function AddFlowModal({ systems, onClose, onSave, contributors, inScenario }) {
     { key: 'source_system_id', label: 'Source System' },
     { key: 'destination_system_id', label: 'Destination System' },
   ], bodyRef);
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="add-flow-title">
-      <div className="modal-header" id="add-flow-title">Add Data Flow
+      <div className="modal-header">
+        <h2 id="add-flow-title">Add Data Flow</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body" ref={bodyRef}>
         {req.summary(form) && <div className="form-error-summary" role="alert">{req.summary(form)}</div>}
@@ -5460,7 +5898,7 @@ function SystemsTable({ systems, onSelect, inScenario, canEdit, onSetHidden }) {
       <SortHeader label="PII" sortKey="contains_pii" sort={sort} toggle={toggle} />
       {inScenario && <SortHeader label="In this scenario" sortKey="change_state" sort={sort} toggle={toggle} />}
     </tr></thead>
-    <tbody>{sorted.map(s=>(<tr key={s.system_id} className={'clickable'+(s.is_hidden?' row-hidden':'')+(s.change_state==='removed'?' state-removed':'')} onClick={()=>onSelect(s.system_id)}>{inScenario && <td className="pick-col" onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.picked.includes(s.system_id)} onChange={()=>sel.toggle(s.system_id)} aria-label={`Select ${s.name}`} /></td>}<td>{s.system_id}</td><td><strong>{s.name}</strong></td><td><span className={`badge badge-${s.system_type?.toLowerCase().replace(/\s/g,'')}`}>{s.system_type}</span></td><td>{s.data_classification ? <span className={`badge badge-${CLASS_BADGE[s.data_classification]||'internal'}`}>{s.data_classification}</span> : '—'}</td><td>{s.organization}</td><td><span className={`badge badge-${STATUS_BADGE[s.status]}`}>{s.status}</span></td><td>{s.contains_pii?<span className="badge badge-pii">PII</span>:'—'}</td>{inScenario && <td><ChangeBadge state={s.change_state} hidden={s.is_hidden} /></td>}</tr>))}</tbody>
+    <tbody>{sorted.map(s=>(<tr key={s.system_id} className={'clickable'+(s.is_hidden?' row-hidden':'')+(s.change_state==='removed'?' state-removed':'')} onClick={()=>onSelect(s.system_id)}>{inScenario && <td className="pick-col" onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.picked.includes(s.system_id)} onChange={()=>sel.toggle(s.system_id)} aria-label={`Select ${s.name}`} /></td>}<td>{s.system_id}</td><td><RowOpen name={s.name} onOpen={()=>onSelect(s.system_id)} /></td><td><span className={`badge badge-${s.system_type?.toLowerCase().replace(/\s/g,'')}`}>{s.system_type}</span></td><td>{s.data_classification ? <span className={`badge badge-${CLASS_BADGE[s.data_classification]||'internal'}`}>{s.data_classification}</span> : '—'}</td><td>{s.organization}</td><td><span className={`badge badge-${STATUS_BADGE[s.status]}`}>{s.status}</span></td><td>{s.contains_pii?<span className="badge badge-pii">PII</span>:'—'}</td>{inScenario && <td><ChangeBadge state={s.change_state} hidden={s.is_hidden} /></td>}</tr>))}</tbody>
   </table></div>);
 }
 
@@ -5488,7 +5926,7 @@ function FlowsTable({ flows, onSelect, inScenario, canEdit, onSetHidden }) {
       <SortHeader label="Status" sortKey="status" sort={sort} toggle={toggle} />
       {inScenario && <SortHeader label="In this scenario" sortKey="change_state" sort={sort} toggle={toggle} />}
     </tr></thead>
-    <tbody>{sorted.map(f=>(<tr key={f.flow_id} className={'clickable'+(f.is_hidden?' row-hidden':'')+(f.change_state==='removed'?' state-removed':'')} onClick={()=>onSelect(f.flow_id)}>{inScenario && <td className="pick-col" onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.picked.includes(f.flow_id)} onChange={()=>sel.toggle(f.flow_id)} aria-label={`Select ${f.name}`} /></td>}<td>{f.flow_id}</td><td><strong>{f.name}</strong></td><td>{f.source_name}</td><td>{f.dest_name}</td><td>{f.data_classification ? <span className={`badge badge-${CLASS_BADGE[f.data_classification]||'internal'}`}>{f.data_classification}</span> : '—'}</td><td>{f.frequency}</td><td>{f.manual_steps?<span className="badge badge-manual">Manual</span>:'—'}</td><td><span className={`badge badge-${STATUS_BADGE[f.status]}`}>{f.status}</span></td>{inScenario && <td><ChangeBadge state={f.change_state} hidden={f.is_hidden} /></td>}</tr>))}</tbody>
+    <tbody>{sorted.map(f=>(<tr key={f.flow_id} className={'clickable'+(f.is_hidden?' row-hidden':'')+(f.change_state==='removed'?' state-removed':'')} onClick={()=>onSelect(f.flow_id)}>{inScenario && <td className="pick-col" onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.picked.includes(f.flow_id)} onChange={()=>sel.toggle(f.flow_id)} aria-label={`Select ${f.name}`} /></td>}<td>{f.flow_id}</td><td><RowOpen name={f.name} onOpen={()=>onSelect(f.flow_id)} /></td><td>{f.source_name}</td><td>{f.dest_name}</td><td>{f.data_classification ? <span className={`badge badge-${CLASS_BADGE[f.data_classification]||'internal'}`}>{f.data_classification}</span> : '—'}</td><td>{f.frequency}</td><td>{f.manual_steps?<span className="badge badge-manual">Manual</span>:'—'}</td><td><span className={`badge badge-${STATUS_BADGE[f.status]}`}>{f.status}</span></td>{inScenario && <td><ChangeBadge state={f.change_state} hidden={f.is_hidden} /></td>}</tr>))}</tbody>
   </table></div>);
 }
 
@@ -5503,7 +5941,7 @@ function ElementsTable({ elements, onSelect }) {
       <SortHeader label="PII" sortKey="is_pii" sort={sort} toggle={toggle} />
       <SortHeader label="FERPA" sortKey="ferpa_protected" sort={sort} toggle={toggle} />
     </tr></thead>
-    <tbody>{sorted.map(e=>(<tr key={e.element_id} className="clickable" onClick={()=>onSelect(e.element_id)}><td>{e.element_id}</td><td><strong>{e.name}</strong><br/><span style={{fontSize:'11px',color:'#6b6b6b'}}>{e.aliases}</span></td><td>{e.data_type||'—'}</td><td>{e.data_classification ? <span className={`badge badge-${CLASS_BADGE[e.data_classification]||'internal'}`}>{e.data_classification}</span> : '—'}</td><td>{e.is_pii?<span className="badge badge-pii">PII</span>:'—'}</td><td>{e.ferpa_protected?<span className="badge badge-ferpa">FERPA</span>:'—'}</td></tr>))}</tbody>
+    <tbody>{sorted.map(e=>(<tr key={e.element_id} className="clickable" onClick={()=>onSelect(e.element_id)}><td>{e.element_id}</td><td><RowOpen name={e.name} onOpen={()=>onSelect(e.element_id)} /><br/><span style={{fontSize:'11px',color:'#6b6b6b'}}>{e.aliases}</span></td><td>{e.data_type||'—'}</td><td>{e.data_classification ? <span className={`badge badge-${CLASS_BADGE[e.data_classification]||'internal'}`}>{e.data_classification}</span> : '—'}</td><td>{e.is_pii?<span className="badge badge-pii">PII</span>:'—'}</td><td>{e.ferpa_protected?<span className="badge badge-ferpa">FERPA</span>:'—'}</td></tr>))}</tbody>
   </table></div>);
 }
 
@@ -5540,7 +5978,8 @@ function ContributorsTable({ contributors, onSelect }) {
                     onEnlarge={() => setBigAvatar({
                       userId: c.account_user_id, etag: c.avatar_etag, name: c.name })} />
           </td>
-          <td>{c.contributor_id}</td><td><strong>{c.name}</strong></td>
+          <td>{c.contributor_id}</td>
+          <td><RowOpen name={c.name} onOpen={()=>onSelect(c.contributor_id)} /></td>
           <td>{c.title||'—'}</td><td>{c.organization_unit||'—'}</td>
           <td>{c.governance_role||'—'}</td><td>{c.contact_email||c.email||'—'}</td>
           {anyDeactivated && <td>{isDeactivated(c)
@@ -5554,11 +5993,14 @@ function ContributorsTable({ contributors, onSelect }) {
 // ===== System type key =====
 function SystemTypeKeyModal({ types, onClose }) {
   const sorted = [...(types || [])].sort((a, b) => a.type_name.localeCompare(b.type_name));
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" ref={dlgRef} onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="type-key-title"
            onClick={e => e.stopPropagation()}>
-        <div className="modal-header" id="type-key-title">What the system types mean
+        <div className="modal-header">
+          <h2 id="type-key-title">What the system types mean</h2>
           <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
         <div className="modal-body">
           {sorted.length === 0 && <div className="empty-state">No system types configured.</div>}
@@ -5652,7 +6094,10 @@ function ReqField({ label, value, onChange, error, type, options, placeholder, i
   const cls = error ? 'field-error' : '';
   return (
     <div className="form-group">
-      <label htmlFor={id}>{label}<FieldInfo label={cleanLabel(label)} entity={entity} /></label>
+      <div className="field-label-row">
+        <label htmlFor={id}>{label}</label>
+        <FieldInfo label={cleanLabel(label)} entity={entity} />
+      </div>
       {type === 'select'
         ? <Combo id={id} value={value} onChange={onChange} invalid={!!error}
                  placeholder="Select…"
@@ -5690,7 +6135,10 @@ function ModalField({ entity, col, label, value, onChange, type, options,
   };
   return (
     <div className="form-group">
-      <label htmlFor={id}>{label}{marker}</label>
+      <div className="field-label-row">
+        <label htmlFor={id}>{label}</label>
+        {marker}
+      </div>
       {children ? children
         : type === 'select'
         ? <Combo id={id} value={common.value} onChange={onChange}
@@ -5721,11 +6169,14 @@ function ModalCheck({ entity, col, label, checked, onChange }) {
   const ctx = useContext(FieldDefs);
   if (isHidden(ctx, entity, { col })) return null;
   return (
-    <label className="check-inline">
-      <input type="checkbox" checked={!!checked}
-             onChange={e => onChange(e.target.checked)} />
-      {label}<FieldInfo label={cleanLabel(label)} entity={entity} />
-    </label>
+    <span className="check-with-info">
+      <label className="check-inline">
+        <input type="checkbox" checked={!!checked}
+               onChange={e => onChange(e.target.checked)} />
+        {label}
+      </label>
+      <FieldInfo label={cleanLabel(label)} entity={entity} />
+    </span>
   );
 }
 
@@ -5857,8 +6308,7 @@ function EmailStatus({ notify, reloadKey }) {
           </span>
         </div>
         <div className="pref-control">
-          <button className="btn" onClick={send}
-                  disabled={busy || !info.configured}>
+          <button className="btn" disabled={!info.configured} {...offWhen(busy, send)}>
             {busy ? 'Sending…' : 'Send test'}
           </button>
         </div>
@@ -6124,13 +6574,20 @@ function ReleaseEntry({ release }) {
 
 // ===== Notifications (alerts such as "your change was reverted") =====
 function NotificationsModal({ items, onLater, onAcknowledge }) {
+  /* Above the early return, not below it: a hook called after a conditional
+     return is a conditional hook, so the render where items first arrive
+     would change the hook count and React would throw — which in this file
+     is a blank page. */
+  const dlgRef = useDialog(true, onLater);
+
   if (!items || items.length === 0) return null;
+
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay" ref={dlgRef}>
       <div className="modal release-modal" role="dialog" aria-modal="true"
            aria-labelledby="notif-title" onClick={e => e.stopPropagation()}>
-        <div className="modal-header" id="notif-title">
-          {items.length > 1 ? `${items.length} things happened while you were away` : 'While you were away'}
+        <div className="modal-header">
+          <h2 id="notif-title">{items.length > 1 ? `${items.length} things happened while you were away` : 'While you were away'}</h2>
         </div>
         <div className="release-scroll">
           {items.map(n => (
@@ -6168,13 +6625,21 @@ function NotificationsModal({ items, onLater, onAcknowledge }) {
 
 // ===== What's-new modal (shown once per release) =====
 function WhatsNewModal({ releases, onLater, onAcknowledge }) {
+  // Above the early return, for the reason given in NotificationsModal.
+  const dlgRef = useDialog(true, onLater);
+
   if (!releases || releases.length === 0) return null;
   const many = releases.length > 1;
+
   return (
-    <div className="modal-overlay">
-      <div className="modal release-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+    <div className="modal-overlay" ref={dlgRef}>
+      {/* Named explicitly rather than by `aria-labelledby` pointing at the
+          header: that div also holds the close button, so the computed name
+          would end with "Close". */}
+      <div className="modal release-modal" role="dialog" aria-modal="true"
+           aria-label="What's new" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          {many ? `What's new — ${releases.length} releases since your last visit` : "What's new"}
+          <h2>{many ? `What's new — ${releases.length} releases since your last visit` : "What's new"}</h2>
         </div>
         <div className="release-scroll">
           {/* Oldest first, so reading top to bottom follows what happened. */}
@@ -6218,6 +6683,8 @@ function ReleasesScreen({ canEdit, notify, currentVersion }) {
     } catch (err) { notify(err.message, true); }
   };
 
+  const dlgRef = useDialog(!!(adding || editing), () => { setAdding(false); setEditing(null); });
+
   return (<div className="screen"><div className="table-view">
     <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
       <div style={{ flex: 1, fontSize: 12, color: '#6b6b6b' }}>
@@ -6244,24 +6711,26 @@ function ReleasesScreen({ canEdit, notify, currentVersion }) {
       </div>
     ))}
 
-    {(adding || editing) && <div className="modal-overlay">
-      <div className="modal release-modal" role="dialog" aria-modal="true">
-        <div className="modal-header">{editing ? `Edit v${editing.version}` : 'Add Release'}
+    {(adding || editing) && <div className="modal-overlay" ref={dlgRef}>
+      <div className="modal release-modal" role="dialog" aria-modal="true"
+           aria-label={editing ? `Edit release ${editing.version}` : 'Add release'}>
+        <div className="modal-header">
+          <h2>{editing ? `Edit v${editing.version}` : 'Add Release'}</h2>
           <button className="panel-close"
                   onClick={() => { setAdding(false); setEditing(null); }}>&times;</button></div>
         <div className="modal-body" style={{ overflowY: 'auto' }}>
           <div className="form-row">
-            <div className="form-group"><label>Version *</label>
-              <input value={form.version} disabled={!!editing}
+            <div className="form-group"><label htmlFor="rel-version">Version *</label>
+              <input id="rel-version" value={form.version} disabled={!!editing}
                      onChange={e => set('version', e.target.value)} placeholder="0.3.0" /></div>
-            <div className="form-group"><label>Release date</label>
-              <input type="date" value={form.released_date || ''}
+            <div className="form-group"><label htmlFor="rel-date">Release date</label>
+              <input id="rel-date" type="date" value={form.released_date || ''}
                      onChange={e => set('released_date', e.target.value)} /></div>
           </div>
-          <div className="form-group"><label>Title</label>
-            <input value={form.title || ''} onChange={e => set('title', e.target.value)} /></div>
-          <div className="form-group"><label>Notes (markdown: ## heading, * bullet, **bold**, [link](url))</label>
-            <textarea style={{ minHeight: 200, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}
+          <div className="form-group"><label htmlFor="rel-title">Title</label>
+            <input id="rel-title" value={form.title || ''} onChange={e => set('title', e.target.value)} /></div>
+          <div className="form-group"><label htmlFor="rel-notes">Notes (markdown: ## heading, * bullet, **bold**, [link](url))</label>
+            <textarea id="rel-notes" style={{ minHeight: 200, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}
                       value={form.notes || ''} onChange={e => set('notes', e.target.value)} /></div>
           <div className="checkbox-row"><label>
             <input type="checkbox" checked={!!form.is_published}
@@ -7011,7 +7480,7 @@ function TasksTable({ tasks, onSelect }) {
       <tbody>{sorted.map(t => (
         <tr key={t.task_id} className="clickable" onClick={()=>onSelect(t.task_id)}>
           <td>{t.task_id}</td>
-          <td><strong>{t.name}</strong></td>
+          <td><RowOpen name={t.name} onOpen={()=>onSelect(t.task_id)} /></td>
           <td>{t.type_label || t.task_type || '—'}</td>
           <td>{taskParentLabel(t)}</td>
           <td>{t.effective_expected_start || '—'}</td>
@@ -7052,9 +7521,12 @@ function AddTaskModal({ onClose, onSave, systems, flows, contributors, taskTypes
   // as "there is nothing here yet".
   const parents = taskParentOptions(systems, flows);
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-header">Add Task
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-task-title">
+      <div className="modal-header">
+        <h2 id="add-task-title">Add Task</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button>
       </div>
       <div className="modal-body" ref={bodyRef}>
@@ -7323,11 +7795,14 @@ function Tooltip({ text, children, placement = 'top' }) {
 // consequences is worth preventing.
 function ConfirmDialog({ title, message, detail, confirmLabel, danger, onConfirm, onCancel,
                         confirmDisabled }) {
+  const dlgRef = useDialog(true, onCancel);
+
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay" ref={dlgRef}>
       <div className="modal confirm-box" role="alertdialog" aria-modal="true"
            aria-labelledby="confirm-title">
-        <div className="modal-header" id="confirm-title">{title}</div>
+        <div className="modal-header">
+          <h2 id="confirm-title">{title}</h2></div>
         <div className="modal-body">
           <div>{message}</div>
           {detail}
@@ -7482,6 +7957,8 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
     setConfirmDownload(r);
   };
 
+  const dlgRef = useDialog(!!editing, () => setEditing(null));
+
   return (<>
     <div className="res-list">
       {items.length === 0 && <div style={{ fontSize: 12, color: '#6b6b6b' }}>
@@ -7523,8 +8000,7 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
               <input type="file" style={{ display: 'none' }}
                      ref={el => { replaceRefs.current[r.resource_id] = el; }}
                      onChange={e => { replaceFile(r, e.target.files[0]); e.target.value = ''; }} />
-              <button className="btn" disabled={busy}
-                      onClick={() => replaceRefs.current[r.resource_id].click()}>
+              <button className="btn" {...offWhen(busy, () => replaceRefs.current[r.resource_id].click())}>
                 {r.filename ? 'Upload new version' : 'Upload'}
               </button>
             </>}
@@ -7537,14 +8013,13 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
                         : 'Change the title, description' +
                           (r.kind === 'link' ? ' or web address' : '') +
                           ' without losing the version history'}>
-                <button className="btn" disabled={busy}
-                        onClick={() => startEdit(r)}>Edit</button>
+                <button className="btn" {...offWhen(busy, () => startEdit(r))}>Edit</button>
               </Tooltip>}
             {canEdit && (r.filename || r.url) &&
               <Tooltip text={r.label_locked
                         ? 'Empties this slot but keeps it, because a field list is required here. Earlier versions are kept.'
                         : 'Empties the contents but keeps this entry in the list. Earlier versions are kept.'}>
-                <button className="btn" disabled={busy} onClick={() => clearResource(r)}>
+                <button className="btn" {...offWhen(busy, () => clearResource(r))}>
                   Clear</button>
               </Tooltip>}
             {/* Remove had a tooltip only when the label was locked, so for an
@@ -7582,14 +8057,14 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
           <button className="btn" onClick={() => { setForm({ label: '', url: '', description: '' }); setAdding('link'); }}>
             + Link</button>
           {canAddFieldList && (
-            <button className="btn" disabled={busy} onClick={addFieldList}
-                    title="A fixed slot for the list of fields this carries">
+            <button className="btn"
+                    title="A fixed slot for the list of fields this carries" {...offWhen(busy, addFieldList)}>
               + Field List</button>
           )}
         </div>
       : <div style={{ marginTop: 10, borderTop: '1px solid #eee', paddingTop: 10 }}>
-          <div className="form-group"><label>Label shown in the app *</label>
-            <input value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))}
+          <div className="form-group"><label htmlFor="res-label">Label shown in the app *</label>
+            <input id="res-label" value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))}
                    placeholder={adding === 'link' ? 'e.g. Vendor documentation' : 'e.g. Data sharing agreement'} /></div>
           {adding === 'link'
             ? <div className="form-group"><label htmlFor="res-url">URL *</label>
@@ -7608,8 +8083,7 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
             </div>
           </div>
           <div className="res-actions">
-            <button className="btn btn-primary" disabled={busy}
-                    onClick={adding === 'link' ? addLink : uploadNew}>
+            <button className="btn btn-primary" {...offWhen(busy, adding === 'link' ? addLink : uploadNew)}>
               {busy ? 'Saving…' : 'Save'}</button>
             <button className="btn" onClick={() => { setAdding(null); setFile(null); }}>Cancel</button>
           </div>
@@ -7617,10 +8091,10 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
 
     {/* Editing happens in a modal rather than inline, so a long description
         has room and so it cannot be confused with the add form below. */}
-    {editing && <div className="modal-overlay"><div className="modal" role="dialog"
+    {editing && <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="res-edit-title">
-      <div className="modal-header" id="res-edit-title">
-        Edit this {editing.kind === 'link' ? 'link' : 'document'}
+      <div className="modal-header">
+        <h2 id="res-edit-title">Edit this {editing.kind === 'link' ? 'link' : 'document'}</h2>
         <button className="panel-close" onClick={() => setEditing(null)}
                 aria-label="Close">&times;</button></div>
       <div className="modal-body">
@@ -7644,7 +8118,7 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
             </div>
           </div>}
         {editing.kind !== 'link' && editing.filename &&
-          <div className="form-group"><label>File</label>
+          <div className="form-group"><span className="group-label">File</span>
             <div className="gov-hint">
               <strong>{editing.filename}</strong> — to replace the file itself,
               close this and use <strong>Upload new version</strong>.
@@ -7662,7 +8136,7 @@ function ResourcesSection({ entityType, entityId, canEdit, notify }) {
       </div>
       <div className="modal-footer">
         <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-        <button className="btn btn-primary" disabled={busy} onClick={saveEdit}>
+        <button className="btn btn-primary" {...offWhen(busy, saveEdit)}>
           {busy ? 'Saving…' : 'Save changes'}</button>
       </div>
     </div></div>}
@@ -7740,7 +8214,7 @@ function SchemaUploadPanel({ system, notify, onSchemaChanged }) {
     </div>
     <input type="file" accept=".sql,text/plain" ref={fileRef} style={{ display: 'none' }}
            onChange={e => { upload(e.target.files[0]); e.target.value = ''; }} />
-    <button className="btn btn-primary" disabled={busy} onClick={() => fileRef.current.click()}>
+    <button className="btn btn-primary" {...offWhen(busy, () => fileRef.current.click())}>
       {busy ? 'Reading…' : 'Upload .sql schema'}
     </button>
 
@@ -7808,35 +8282,44 @@ function UserFormModal({ user, contributors, assignableRoles, onClose, onSave })
     }
   };
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-header">{editing ? `Edit ${user.email}` : 'Add User'}
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
+      <div className="modal-header">
+        <h2 id="user-form-title">{editing ? `Edit ${user.email}` : 'Add User'}</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body">
-        {error && <div className="login-error">{error}</div>}
-        {problems && <ul className="policy-list">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-        {!editing && <div className="form-group"><label>Email (used as the username) *</label>
-          <input value={form.email} onChange={e => set('email', e.target.value)} /></div>}
+        <FormError message={error} problems={problems} />
+        {/* Every label here carries `htmlFor`. This window is hand-written
+            rather than built from `ModalField`, which is why its labels named
+            nothing while the three Add windows were fine — the shared
+            component had always done it. The notes under Title and the
+            password are `aria-describedby`, so each is read as part of its
+            field rather than found by someone exploring afterwards. */}
+        {!editing && <div className="form-group"><label htmlFor="usr-email">Email (used as the username) *</label>
+          <input id="usr-email" value={form.email} onChange={e => set('email', e.target.value)} /></div>}
         <div className="form-row">
-          <div className="form-group"><label>First name *</label>
-            <input value={form.first_name} onChange={e => set('first_name', e.target.value)} /></div>
-          <div className="form-group"><label>Last name *</label>
-            <input value={form.last_name} onChange={e => set('last_name', e.target.value)} /></div>
+          <div className="form-group"><label htmlFor="usr-first">First name *</label>
+            <input id="usr-first" value={form.first_name} onChange={e => set('first_name', e.target.value)} /></div>
+          <div className="form-group"><label htmlFor="usr-last">Last name *</label>
+            <input id="usr-last" value={form.last_name} onChange={e => set('last_name', e.target.value)} /></div>
         </div>
-        <div className="form-group"><label>Title</label>
-          <input value={form.title} onChange={e => set('title', e.target.value)}
+        <div className="form-group"><label htmlFor="usr-title">Title</label>
+          <input id="usr-title" value={form.title} onChange={e => set('title', e.target.value)}
+                 aria-describedby="usr-title-hint"
                  placeholder="e.g. Data Governance Lead" />
-          <div className="gov-hint">
+          <div className="gov-hint" id="usr-title-hint">
             Shown wherever this person is named as a contributor. They can
             change it themselves in their own profile.
           </div></div>
         <div className="form-row">
-          <div className="form-group"><label>Role</label>
-            <select value={form.role} onChange={e => set('role', e.target.value)}>
+          <div className="form-group"><label htmlFor="usr-role">Role</label>
+            <select id="usr-role" value={form.role} onChange={e => set('role', e.target.value)}>
               {assignableRoles.map(r => <option key={r} value={r}>{r}</option>)}
             </select></div>
-          <div className="form-group"><label>Status</label>
-            <select value={form.is_active ? '1' : '0'} onChange={e => set('is_active', e.target.value === '1' ? 1 : 0)}>
+          <div className="form-group"><label htmlFor="usr-status">Status</label>
+            <select id="usr-status" value={form.is_active ? '1' : '0'} onChange={e => set('is_active', e.target.value === '1' ? 1 : 0)}>
               <option value="1">Active</option><option value="0">Deactivated</option>
             </select></div>
         </div>
@@ -7847,12 +8330,13 @@ function UserFormModal({ user, contributors, assignableRoles, onClose, onSave })
                            ...contributors.map(c => ({ value: c.contributor_id,
                              label: `${c.contributor_id} \u2014 ${c.name}` }))]} /></div>
         <div className="form-group">
-          <label>{editing ? 'Set a new temporary password (optional)' : 'Temporary password *'}</label>
-          <input type="text" value={form.password} onChange={e => set('password', e.target.value)}
+          <label htmlFor="usr-password">{editing ? 'Set a new temporary password (optional)' : 'Temporary password *'}</label>
+          <input id="usr-password" type="text" value={form.password} onChange={e => set('password', e.target.value)}
+                 aria-describedby="usr-password-hint"
                  placeholder={editing ? 'Leave blank to keep the current password' : ''} />
-          <div style={{fontSize:'11px',color:'#6b6b6b',marginTop:4}}>
-            The user must change this at first sign-in. Share it through a separate
-            channel — email delivery isn't configured yet.
+          <div id="usr-password-hint" style={{fontSize:'11px',color:'#6b6b6b',marginTop:4}}>
+            The user must change this at first sign-in. Share it through a
+            separate channel rather than by email.
           </div>
         </div>
       </div>
@@ -8044,11 +8528,14 @@ function AvatarCropModal({ file, onCancel, onSave, busy }) {
     onSave(blob || file);
   };
 
+  const dlgRef = useDialog(true, onCancel);
+
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay" ref={dlgRef}>
       <div className="modal" role="dialog" aria-modal="true"
            aria-labelledby="crop-title" style={{width: 'auto', minWidth: 360}}>
-        <div className="modal-header" id="crop-title">Choose what to show
+        <div className="modal-header">
+          <h2 id="crop-title">Choose what to show</h2>
           <button className="panel-close" onClick={onCancel} aria-label="Cancel">&times;</button></div>
         <div className="modal-body">
           {failed
@@ -8087,8 +8574,7 @@ function AvatarCropModal({ file, onCancel, onSave, busy }) {
         </div>
         <div className="modal-footer">
           <button className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || failed || !nat}
-                  onClick={save}>{busy ? 'Saving…' : 'Use this picture'}</button>
+          <button className="btn btn-primary" disabled={failed || !nat} {...offWhen(busy, save)}>{busy ? 'Saving…' : 'Use this picture'}</button>
         </div>
       </div>
     </div>
@@ -8132,12 +8618,15 @@ function Avatar({ userId, etag, name, onEnlarge }) {
 }
 
 function AvatarModal({ userId, etag, name, onClose }) {
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" ref={dlgRef} onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true"
            aria-label={`Profile picture for ${name}`}
            onClick={e => e.stopPropagation()}>
-        <div className="modal-header">{name}
+        <div className="modal-header">
+          <h2>{name}</h2>
           <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
         <div className="modal-body avatar-big">
           <img src={`/api/users/${userId}/avatar?v=${etag}`} alt={name || ''} />
@@ -8278,9 +8767,13 @@ function AddContributorModal({ onClose, onSave, pickableUsers }) {
     setForm(f => ({ ...f, name: '' }));
   };
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-header">Add Contributor <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-contrib-title">
+      <div className="modal-header">
+        <h2 id="add-contrib-title">Add Contributor</h2>
+        <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body">
         {(pickableUsers || []).length > 0 && (
           <div className="fd-share">
@@ -8368,6 +8861,12 @@ function AddContributorModal({ onClose, onSave, pickableUsers }) {
 }
 
 // ===== Preferences (SuperAdmin) =====
+/* A preference key reaches the DOM as an id, so anything that is not a word
+   character is replaced rather than trusted. Every key is snake_case today;
+   one with a dot or a space in it would silently break the label association
+   rather than failing, which is the quiet shape this project keeps finding. */
+const prefId = key => 'pref-' + String(key).replace(/[^\w-]/g, '_');
+
 function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypesChanged, onDefinitionsChanged }) {
   const [prefs, setPrefs] = useState([]);
   const [draft, setDraft] = useState({});
@@ -8439,44 +8938,58 @@ function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypes
   prefs.forEach(p => { if (!categories.includes(p.category)) categories.push(p.category); });
   const setVal = (k, v) => setDraft(d => ({ ...d, [k]: v }));
 
+  /* Every branch spreads `common`, which carries the id the row's <label>
+     points at and names the description beside it. Without it this screen had
+     the best heading structure in the application and the worst labeling:
+     twenty-four controls whose only name was text sitting in a separate div,
+     so a screen reader announced "On, pop up button" twenty-four times with
+     nothing saying which setting it was. A `<label htmlFor>` is what makes the
+     visible text the control's actual name rather than something that merely
+     looks attached, and `aria-describedby` is what carries the sentence under
+     it — which is the one place the reasoning for a setting lives on screen
+     (reminder 3: the description says what it does, the article says why). */
   const control = (p) => {
     const v = draft[p.key];
+    const common = {
+      id: prefId(p.key),
+      'aria-describedby': p.description ? prefId(p.key) + '-desc' : undefined,
+    };
     if (!p.editable) {
-      return <select disabled value="false"><option value="false">Off</option></select>;
+      return <select {...common} disabled value="false"><option value="false">Off</option></select>;
     }
     if (p.value_type === 'boolean') {
-      return <select value={String(v) === 'true' ? 'true' : 'false'}
+      return <select {...common} value={String(v) === 'true' ? 'true' : 'false'}
                      onChange={e => setVal(p.key, e.target.value)}>
         <option value="true">On</option><option value="false">Off</option></select>;
     }
     if (p.value_type === 'number') {
-      return <input type="number" value={v || ''} onChange={e => setVal(p.key, e.target.value)} />;
+      return <input {...common} type="number" value={v || ''} onChange={e => setVal(p.key, e.target.value)} />;
     }
     if (p.value_type === 'role') {
-      return <select value={v || 'Viewer'} onChange={e => setVal(p.key, e.target.value)}>
+      return <select {...common} value={v || 'Viewer'} onChange={e => setVal(p.key, e.target.value)}>
         {(roles || []).map(r => <option key={r} value={r}>{r}</option>)}</select>;
     }
     if (p.value_type === 'email_transport') {
-      return <select value={v || 'none'} onChange={e => setVal(p.key, e.target.value)}>
+      return <select {...common} value={v || 'none'} onChange={e => setVal(p.key, e.target.value)}>
         <option value="none">Off — no email is sent</option>
         <option value="smtp">SMTP</option>
         <option value="resend">Resend (web API)</option></select>;
     }
     if (p.value_type === 'smtp_security') {
-      return <select value={v || 'starttls'} onChange={e => setVal(p.key, e.target.value)}>
+      return <select {...common} value={v || 'starttls'} onChange={e => setVal(p.key, e.target.value)}>
         <option value="starttls">STARTTLS (usually port 587)</option>
         <option value="ssl">SSL (usually port 465)</option>
         <option value="none">None — unencrypted</option></select>;
     }
     if (p.value_type === 'logo_position') {
-      return <select value={LOGO_POSITIONS.indexOf(v) >= 0 ? v : 'left'}
+      return <select {...common} value={LOGO_POSITIONS.indexOf(v) >= 0 ? v : 'left'}
                      onChange={e => setVal(p.key, e.target.value)}>
         <option value="left">Left of the title</option>
         <option value="right">Right of the title</option>
         <option value="above">Above the title</option>
         <option value="below">Below the title</option></select>;
     }
-    return <input type="text" value={v || ''} onChange={e => setVal(p.key, e.target.value)} />;
+    return <input {...common} type="text" value={v || ''} onChange={e => setVal(p.key, e.target.value)} />;
   };
 
   return (<div className="screen"><div className="table-view">
@@ -8484,7 +8997,7 @@ function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypes
       <div style={{flex:1,fontSize:12,color:'#6b6b6b'}}>
         Global settings for this deployment. Changes are recorded in the audit log.
       </div>
-      <button className="btn btn-primary" onClick={save} disabled={busy}>
+      <button className="btn btn-primary" {...offWhen(busy, save)}>
         {busy ? 'Saving…' : 'Save preferences'}</button>
     </div>
     {categories.map(cat => (
@@ -8493,7 +9006,10 @@ function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypes
           <h3>{cat}</h3>
           {prefs.filter(p => p.category === cat).map(p => (
             <div className={`pref-row ${p.editable ? '' : 'locked'}`} key={p.key}>
-              <div className="pref-label"><b>{p.label || p.key}</b><span>{p.description}</span></div>
+              <div className="pref-label">
+                <label htmlFor={prefId(p.key)}><b>{p.label || p.key}</b></label>
+                <span id={prefId(p.key) + '-desc'}>{p.description}</span>
+              </div>
               <div className="pref-control">{control(p)}</div>
             </div>
           ))}
@@ -8752,11 +9268,10 @@ function FieldDefinitionsEditor({ notify, onChanged }) {
               )}
             </div>
             <div className="res-actions">
-              <button className="btn btn-primary" disabled={busy} onClick={save}>
+              <button className="btn btn-primary" {...offWhen(busy, save)}>
                 {busy ? 'Saving…' : 'Save definition'}</button>
               {(useShared ? !!shared[current.column] : !!current.own_definition) && (
-                <button className="btn" disabled={busy}
-                        onClick={() => { setDraft(''); save(); }}>
+                <button className="btn" {...offWhen(busy, () => { setDraft(''); save(); })}>
                   {useShared ? 'Remove shared definition' : 'Remove this one'}</button>
               )}
             </div>
@@ -8998,6 +9513,8 @@ function SystemTypesEditor({ notify, onChanged }) {
     finally { setConfirmDelete(null); }
   };
 
+  const dlgRef = useDialog(!!(adding || editing), () => { setAdding(false); setEditing(null); });
+
   return (
     <div className="pref-group">
       <h3>System Types</h3>
@@ -9030,9 +9547,10 @@ function SystemTypesEditor({ notify, onChanged }) {
         </div>
       ))}
 
-      {(adding || editing) && <div className="modal-overlay">
-        <div className="modal" role="dialog" aria-modal="true">
-          <div className="modal-header">{adding ? 'Add System Type' : `Edit ${editing.type_name}`}
+      {(adding || editing) && <div className="modal-overlay" ref={dlgRef}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="systype-title">
+          <div className="modal-header">
+            <h2 id="systype-title">{adding ? 'Add System Type' : `Edit ${editing.type_name}`}</h2>
             <button className="panel-close" aria-label="Close"
                     onClick={() => { setAdding(false); setEditing(null); }}>&times;</button></div>
           <div className="modal-body">
@@ -9144,6 +9662,8 @@ function TaskTypesEditor({ notify, onChanged }) {
     finally { setConfirmDelete(null); }
   };
 
+  const dlgRef = useDialog(!!(adding || editing), () => { setAdding(false); setEditing(null); });
+
   return (
     <div className="pref-group">
       <h3>Task Types</h3>
@@ -9175,10 +9695,11 @@ function TaskTypesEditor({ notify, onChanged }) {
         </div>
       ))}
 
-      {(adding || editing) && <div className="modal-overlay">
-        <div className="modal" role="dialog" aria-modal="true">
+      {(adding || editing) && <div className="modal-overlay" ref={dlgRef}>
+        <div className="modal" role="dialog" aria-modal="true"
+             aria-label={adding ? 'Add task type' : `Edit task type ${editing.type_name}`}>
           <div className="modal-header">
-            {adding ? 'Add Task Type' : `Edit ${editing.type_name}`}
+            <h2>{adding ? 'Add Task Type' : `Edit ${editing.type_name}`}</h2>
             <button className="panel-close" aria-label="Close"
                     onClick={() => { setAdding(false); setEditing(null); }}>&times;</button>
           </div>
@@ -9288,19 +9809,23 @@ function AuditScreen({ notify }) {
 
   return (<div className="screen">
     <div className="filter-bar">
-      <div className="fg"><label>From (UTC)</label>
-        <input type="date" value={filters.start} onChange={e => setF('start', e.target.value)} /></div>
-      <div className="fg"><label>To (UTC)</label>
-        <input type="date" value={filters.end} onChange={e => setF('end', e.target.value)} /></div>
-      <div className="fg"><label>User</label>
-        <input type="text" placeholder="email contains…" value={filters.user}
+      {/* `htmlFor` and an id on every one of these. A <label> that merely sits
+          above a control names nothing — the five filters announced as a bare
+          "edit text" or "pop up button", and a placeholder is not a name
+          either: it disappears the moment anything is typed. */}
+      <div className="fg"><label htmlFor="audit-start">From (UTC)</label>
+        <input id="audit-start" type="date" value={filters.start} onChange={e => setF('start', e.target.value)} /></div>
+      <div className="fg"><label htmlFor="audit-end">To (UTC)</label>
+        <input id="audit-end" type="date" value={filters.end} onChange={e => setF('end', e.target.value)} /></div>
+      <div className="fg"><label htmlFor="audit-user">User</label>
+        <input id="audit-user" type="text" placeholder="email contains…" value={filters.user}
                onChange={e => setF('user', e.target.value)} /></div>
-      <div className="fg"><label>Action</label>
-        <select value={filters.action} onChange={e => setF('action', e.target.value)}>
+      <div className="fg"><label htmlFor="audit-action">Action</label>
+        <select id="audit-action" value={filters.action} onChange={e => setF('action', e.target.value)}>
           <option value="">All</option>
           {data.actions.map(a => <option key={a} value={a}>{a}</option>)}</select></div>
-      <div className="fg"><label>Entity</label>
-        <select value={filters.entity_type} onChange={e => setF('entity_type', e.target.value)}>
+      <div className="fg"><label htmlFor="audit-entity">Entity</label>
+        <select id="audit-entity" value={filters.entity_type} onChange={e => setF('entity_type', e.target.value)}>
           <option value="">All</option>
           {data.entity_types.map(a => <option key={a} value={a}>{a}</option>)}</select></div>
       <button className="btn btn-primary" onClick={() => load(0)}>Apply</button>
@@ -9419,6 +9944,11 @@ function TwoFactorChallengeScreen({ twofa, settings, onSignedIn, onRestart }) {
 
   const submit = async (ev) => {
     ev.preventDefault();
+    // The button carries aria-disabled rather than disabled so it keeps
+    // focus while the request is in flight (see offWhen), which means it
+    // is still pressable and Enter still submits the form. This is the
+    // guard that actually stops a second attempt.
+    if (busy) return;
     setBusy(true); setError('');
     try {
       const result = await api.post('/api/auth/2fa/verify',
@@ -9462,8 +9992,10 @@ function TwoFactorChallengeScreen({ twofa, settings, onSignedIn, onRestart }) {
         <p>{method === 'email'
               ? 'Enter the code sent to your email address'
               : 'Enter the code from your authenticator app'}</p>
-        {error ? <div className="login-error">{error}</div> : null}
-        {sent ? <div className="login-sub">{sent}</div> : null}
+        <FormError message={error} />
+        {/* "A new code is on its way" is a status, not an alert: it confirms
+            what the person just asked for rather than interrupting them. */}
+        <div role="status">{sent ? <div className="login-sub">{sent}</div> : null}</div>
         <div className="field">
           <label htmlFor="twofa-code">Code</label>
           {/* autoComplete="one-time-code" is what lets a phone offer the code
@@ -9483,7 +10015,7 @@ function TwoFactorChallengeScreen({ twofa, settings, onSignedIn, onRestart }) {
                  onChange={e => setRemember(e.target.checked)} />
           Remember this device for 30 days
         </label>
-        <button type="submit" className="login-btn" disabled={busy || !code}>
+        <button type="submit" className="login-btn" disabled={!code} aria-disabled={busy ? 'true' : undefined}>
           {busy ? 'Checking…' : 'Continue'}
         </button>
         <div className="login-sub">
@@ -9528,6 +10060,7 @@ function TwoFactorEnrollFlow({ onEnrolled, notify }) {
 
   const confirm = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     setError(''); setBusy(true);
     try {
       const r = await api.post('/api/auth/2fa/confirm', { code },
@@ -9550,7 +10083,7 @@ function TwoFactorEnrollFlow({ onEnrolled, notify }) {
   if (step === 'idle') {
     return (<div>
       {error ? <div className="field-error-msg">{error}</div> : null}
-      <button className="btn btn-primary" onClick={start} disabled={busy}>
+      <button className="btn btn-primary" {...offWhen(busy, start)}>
         {busy ? 'Starting…' : 'Set up an authenticator app'}
       </button>
     </div>);
@@ -9603,7 +10136,7 @@ function TwoFactorEnrollFlow({ onEnrolled, notify }) {
                autoComplete="one-time-code" value={code}
                onChange={e => { setCode(e.target.value); setError(''); }} />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={busy || !code}>
+      <button type="submit" className="btn btn-primary" disabled={!code} aria-disabled={busy ? 'true' : undefined}>
         {busy ? 'Checking…' : 'Confirm'}
       </button>
     </form>);
@@ -9793,6 +10326,92 @@ function shortUserAgent(ua) {
   return browser || os || String(ua).slice(0, 40);
 }
 
+/* Every form error in the application goes through here, so that it is
+   ANNOUNCED and not merely shown.
+
+   Until 0.10.1 the anonymous screens rendered `<div className="login-error">`
+   and nothing else: no role, no live region, no `aria-invalid`. A screen
+   reader user typed a wrong password, pressed Sign In, and heard nothing at
+   all — same for a mismatched new password and a rejected two-factor code.
+   The signed-in notification banner had been `role="status" aria-live="polite"`
+   since 0.5.x; the sign-in screens were written separately and never got it.
+
+   Two details are load-bearing:
+
+   - **The wrapper is always rendered**, even with nothing to say. A live
+     region that is inserted at the same moment as its text is announced
+     unreliably across screen readers; one that already exists and then gains
+     text is announced consistently. An empty div with no styling of its own
+     is zero pixels tall, so this costs no layout — which is also why the
+     `.login-error` class stays on the inner element, where its margin only
+     applies when there is a message.
+   - **`role="alert"`, not `aria-live="polite"`.** A failed sign-in should
+     interrupt: the person is waiting on exactly this answer. The banner inside
+     the app is polite because it reports things that happened alongside what
+     you were doing. */
+/* The keyboard route into a record.
+
+   Catalog rows have always been `<tr className="clickable" onClick=…>`: a
+   mouse target with no tab stop and no role, so every record in every catalog
+   could only be opened by pointing at it. The row keeps its click handler —
+   clicking anywhere on the row still works, which is what people are used to
+   — and the name becomes a real button so there is something to Tab to and
+   press.
+
+   `stopPropagation` because otherwise the row's own handler fires too and the
+   record opens twice. */
+/* One polite live region for the whole application, and a plain function any
+   component can call. This is for a change a sighted person sees happen and a
+   screen reader user otherwise does not: the table silently reordering under a
+   sort, which Ben's VoiceOver run found. `aria-sort` was already read
+   correctly on the header — only the *result* was silent.
+
+   Not the notification banner, which is also a live region: a toast for every
+   sort would be visual noise for everybody to fix something for one person.
+   This one is `.sr-only`, so it is announced and never drawn.
+
+   Two things about it are load-bearing:
+
+   - **Setting the same text twice changes nothing in the DOM**, so nothing is
+     announced the second time — sorting by Name, then by ID, then by Name
+     again would have gone quiet on the third press. Clearing first guarantees
+     a change. The short delay is what separates the two renders; without it
+     React batches them and the DOM only ever sees the final value.
+   - **The region is mounted for the life of the app shell and never keyed or
+     removed.** A live region has to exist *before* its content changes for the
+     change to be announced at all, so one that appears along with its message
+     announces nothing. */
+let announceTo = null;
+function announce(text) { if (announceTo) announceTo(String(text || '')); }
+
+function LiveRegion() {
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    announceTo = (t) => { setMsg(''); window.setTimeout(() => setMsg(t), 60); };
+    return () => { announceTo = null; };
+  }, []);
+  return <div className="sr-only" role="status" aria-live="polite">{msg}</div>;
+}
+
+function RowOpen({ name, onOpen }) {
+  return (
+    <button type="button" className="row-open"
+            onClick={e => { e.stopPropagation(); onOpen(); }}>
+      {name}
+    </button>
+  );
+}
+
+function FormError({ message, problems }) {
+  const list = problems && problems.length ? problems : null;
+  return (
+    <div role="alert">
+      {message ? <div className="login-error">{message}</div> : null}
+      {list ? <ul className="policy-list">{list.map((p, i) => <li key={i}>{p}</li>)}</ul> : null}
+    </div>
+  );
+}
+
 function LoginScreen({ onSignedIn, settings, onForgot, onChallenge, restartNote }) {
   const [version, setVersion] = useState(null);
   useEffect(() => { api.get('/api/version').then(v => setVersion(v.version)).catch(() => {}); }, []);
@@ -9803,6 +10422,7 @@ function LoginScreen({ onSignedIn, settings, onForgot, onChallenge, restartNote 
 
   const submit = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     setBusy(true); setError('');
     try {
       const result = await api.post('/api/auth/login', { email, password });
@@ -9826,8 +10446,7 @@ function LoginScreen({ onSignedIn, settings, onForgot, onChallenge, restartNote 
         <LoginLogo settings={settings} />
         <h1>{(settings && settings.app_title) || 'Data Lineage Tracker'}</h1>
         <p>Sign in to continue</p>
-        {error && <div className="login-error">{error}</div>}
-        {!error && restartNote ? <div className="login-error">{restartNote}</div> : null}
+        <FormError message={error || (!error && restartNote) || null} />
         <div className="field">
           <label htmlFor="login-email">Email</label>
           <input id="login-email" type="email" autoComplete="username" value={email}
@@ -9838,7 +10457,7 @@ function LoginScreen({ onSignedIn, settings, onForgot, onChallenge, restartNote 
           <input id="login-password" type="password" autoComplete="current-password"
                  value={password} onChange={e => { setPassword(e.target.value); setError(''); }} />
         </div>
-        <button type="submit" className="login-btn" disabled={busy}>
+        <button type="submit" className="login-btn" aria-disabled={busy ? 'true' : undefined}>
           {busy ? 'Signing in…' : 'Sign In'}
         </button>
         {/* Shown only when the server says self-service reset is both
@@ -9879,6 +10498,7 @@ function ForgotPasswordScreen({ settings, onBack }) {
 
   const submit = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     setBusy(true); setError('');
     try {
       await api.post('/api/auth/forgot-password', { email });
@@ -9911,14 +10531,14 @@ function ForgotPasswordScreen({ settings, onBack }) {
                   onClick={onBack}>Back to sign in</button>
         </>) : (<>
           <p>Reset your password</p>
-          {error && <div className="login-error">{error}</div>}
+          <FormError message={error} />
           <div className="field">
             <label htmlFor="forgot-email">Email</label>
             <input id="forgot-email" type="email" autoComplete="username"
                    value={email} autoFocus
                    onChange={e => { setEmail(e.target.value); setError(''); }} />
           </div>
-          <button type="submit" className="login-btn" disabled={busy || !email}>
+          <button type="submit" className="login-btn" disabled={!email} aria-disabled={busy ? 'true' : undefined}>
             {busy ? 'Sending…' : 'Send a reset link'}
           </button>
           <div className="login-sub">
@@ -9947,6 +10567,7 @@ function ResetPasswordScreen({ settings, token, onDone, onBack }) {
 
   const submit = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     setError(''); setProblems(null);
     if (next !== confirm) { setError('The two passwords do not match.'); return; }
     setBusy(true);
@@ -9975,9 +10596,7 @@ function ResetPasswordScreen({ settings, token, onDone, onBack }) {
                   onClick={onDone}>Sign in</button>
         </>) : (<>
           <p>Choose a new password</p>
-          {error && <div className="login-error">{error}</div>}
-          {problems && <ul className="policy-list">
-            {problems.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+          <FormError message={error} problems={problems} />
           <div className="field">
             <label htmlFor="reset-new">New password</label>
             <input id="reset-new" type="password" autoComplete="new-password"
@@ -9990,8 +10609,7 @@ function ResetPasswordScreen({ settings, token, onDone, onBack }) {
                    value={confirm}
                    onChange={e => { setConfirm(e.target.value); setError(''); }} />
           </div>
-          <button type="submit" className="login-btn"
-                  disabled={busy || !next || !confirm}>
+          <button type="submit" className="login-btn" disabled={!next || !confirm} aria-disabled={busy ? 'true' : undefined}>
             {busy ? 'Saving…' : 'Set password'}
           </button>
           <div className="login-sub">{(settings && settings.password_policy) || ''}</div>
@@ -10017,6 +10635,7 @@ function ChangePasswordScreen({ user, settings, onDone, onSignOut, forced }) {
 
   const submit = async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     setError(''); setProblems(null);
     if (next !== confirm) { setError('The new passwords do not match.'); return; }
     setBusy(true);
@@ -10039,8 +10658,7 @@ function ChangePasswordScreen({ user, settings, onDone, onSignOut, forced }) {
         {forced && <div className="login-note">
           Your account is using a temporary password. Choose a new one to continue.
         </div>}
-        {error && <div className="login-error">{error}</div>}
-        {problems && <ul className="policy-list">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+        <FormError message={error} problems={problems} />
         <div className="field">
           <label htmlFor="cp-current">Current password</label>
           <input id="cp-current" type="password" autoComplete="current-password"
@@ -10056,7 +10674,7 @@ function ChangePasswordScreen({ user, settings, onDone, onSignOut, forced }) {
           <input id="cp-confirm" type="password" autoComplete="new-password"
                  value={confirm} onChange={e => setConfirm(e.target.value)} />
         </div>
-        <button type="submit" className="login-btn" disabled={busy}>
+        <button type="submit" className="login-btn" aria-disabled={busy ? 'true' : undefined}>
           {busy ? 'Saving…' : 'Update password'}
         </button>
         <div className="login-sub">{(settings && settings.password_policy) || ''}</div>
@@ -10143,12 +10761,11 @@ function AvatarEdit({ user, notify, onChanged }) {
           : initials}
       </div>
       <div className="res-actions">
-        <button className="btn" disabled={busy}
-                onClick={() => fileRef.current && fileRef.current.click()}>
+        <button className="btn" {...offWhen(busy, () => fileRef.current && fileRef.current.click())}>
           {user.avatar_etag ? 'Change picture' : 'Add a picture'}
         </button>
         {user.avatar_etag && (
-          <button className="btn" disabled={busy} onClick={remove}>Remove</button>
+          <button className="btn" {...offWhen(busy, remove)}>Remove</button>
         )}
         <input ref={fileRef} type="file" accept="image/png,image/jpeg"
                style={{display:'none'}} onChange={pick} />
@@ -10219,10 +10836,13 @@ function ProfileModal({ user, settings, onClose, onSaved, notify, onHelp }) {
     } finally { setBusy(false); }
   };
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="profile-title">
-      <div className="modal-header" id="profile-title">Your profile
+      <div className="modal-header">
+        <h2 id="profile-title">Your profile</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body">
         <AvatarEdit user={user} notify={notify} onChanged={onSaved} />
@@ -10255,11 +10875,15 @@ function ProfileModal({ user, settings, onClose, onSaved, notify, onHelp }) {
         <div className="form-row">
           <div className="form-group">
             <label htmlFor="pf-email">Email</label>
-            <input id="pf-email" value={user.email} readOnly className="input-fixed" />
+            {/* tabindex -1 because these are not editable: they were focus
+                stops with no visible focus indicator at all, since
+                `.input-fixed:focus` deliberately removes both the outline and
+                the box-shadow to keep them looking inert. */}
+            <input id="pf-email" value={user.email} readOnly tabIndex={-1} className="input-fixed" />
           </div>
           <div className="form-group">
             <label htmlFor="pf-role">Role</label>
-            <input id="pf-role" value={user.role} readOnly className="input-fixed" />
+            <input id="pf-role" value={user.role} readOnly tabIndex={-1} className="input-fixed" />
           </div>
         </div>
 
@@ -10313,10 +10937,9 @@ function ProfileModal({ user, settings, onClose, onSaved, notify, onHelp }) {
               {(settings && settings.password_policy) || ''}
             </div>
             <div className="res-actions">
-              <button className="btn btn-primary" disabled={busy} onClick={savePassword}>
+              <button className="btn btn-primary" {...offWhen(busy, savePassword)}>
                 {busy ? 'Saving…' : 'Update password'}</button>
-              <button className="btn" disabled={busy}
-                      onClick={() => { setChanging(false); setPwError(''); setProblems(null); }}>
+              <button className="btn" {...offWhen(busy, () => { setChanging(false); setPwError(''); setProblems(null); })}>
                 Cancel</button>
             </div>
           </div>
@@ -10328,7 +10951,7 @@ function ProfileModal({ user, settings, onClose, onSaved, notify, onHelp }) {
                onClick={e => { e.preventDefault(); onHelp(); }}>Help</a>
           : null}
         <button className="btn" onClick={onClose}>Close</button>
-        <button className="btn btn-primary" disabled={busy} onClick={saveDetails}>
+        <button className="btn btn-primary" {...offWhen(busy, saveDetails)}>
           {busy ? 'Saving…' : 'Save details'}</button>
       </div>
     </div></div>
@@ -10422,11 +11045,13 @@ function ExportModal({ defaultName, viewName, onExport, onPrint, onClose, notify
     });
   };
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="export-title">
-      <div className="modal-header" id="export-title">
-        {'Export ' + exportHeading(viewName)}
+      <div className="modal-header">
+        <h2 id="export-title">{'Export ' + exportHeading(viewName)}</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body">
         {/* Both headings are plain `.form-group label`s so they match each
@@ -10435,8 +11060,8 @@ function ExportModal({ defaultName, viewName, onExport, onPrint, onClose, notify
             different size, weight and color from the other, and that class
             is 140px wide, which pushed things about as well. */}
         <div className="form-group" style={{marginBottom:18}}>
-          <label>Format</label>
-          <div className="export-formats">
+          <span className="group-label" id="export-format-label">Format</span>
+          <div className="export-formats" role="group" aria-labelledby="export-format-label">
             {EXPORT_FORMATS.map(f => (
               <label className="check-inline" key={f.id}>
                 <input type="radio" name="export-format" value={f.id}
@@ -10460,8 +11085,7 @@ function ExportModal({ defaultName, viewName, onExport, onPrint, onClose, notify
       </div>
       <div className="modal-footer">
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" disabled={busy}
-                onClick={printing ? () => { onPrint(); onClose(); } : go}>
+        <button className="btn btn-primary" {...offWhen(busy, printing ? () => { onPrint(); onClose(); } : go)}>
           {printing ? 'Print' : (busy ? 'Preparing…' : `Download ${chosen ? chosen.label : ''}`)}
         </button>
       </div>
@@ -10812,11 +11436,13 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
 
   const nameOf = (m) => `${m.first_name} ${m.last_name}`;
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="scn-set-title">
-      <div className="modal-header" id="scn-set-title">
-        {scenario.name} (Scenario)
+      <div className="modal-header">
+        <h2 id="scn-set-title">{scenario.name} (Scenario)</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button>
       </div>
       <div className="tab-row" role="tablist">
@@ -10836,7 +11462,7 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
             <ReqField id="set-desc" label="Description" type="textarea"
                       value={form.description}
                       onChange={v => setForm({ ...form, description: v })} />
-            <button className="btn btn-primary" onClick={saveDetails} disabled={busy}>
+            <button className="btn btn-primary" {...offWhen(busy, saveDetails)}>
               Save details
             </button>
 
@@ -10883,9 +11509,8 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
                     </td>
                     <td>
                       {m.role !== 'owner' && (
-                        <button className="btn btn-danger" disabled={busy}
-                                aria-label={`Remove ${nameOf(m)}`}
-                                onClick={() => removeMember(m.user_id)}>Remove</button>
+                        <button className="btn btn-danger"
+                                aria-label={`Remove ${nameOf(m)}`} {...offWhen(busy, () => removeMember(m.user_id))}>Remove</button>
                       )}
                     </td>
                   </tr>
@@ -10897,8 +11522,7 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
             <PersonPicker users={(users || []).filter(u =>
                             !members.some(m => m.user_id === u.user_id))}
                           exclude={currentUserId} chosen={invite} onChange={setInvite} />
-            <button className="btn btn-primary" onClick={addPeople}
-                    disabled={busy || !invite.length}>Send invitations</button>
+            <button className="btn btn-primary" disabled={!invite.length} {...offWhen(busy, addPeople)}>Send invitations</button>
 
             {isSuper && (
               <React.Fragment>
@@ -10917,7 +11541,7 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
                              && u.user_id !== scenario.owner_user_id)
                            .map(u => ({ value: u.user_id,
                              label: `${u.first_name} ${u.last_name}` }))]} />
-                <button className="btn" onClick={transfer} disabled={busy || !newOwner}>
+                <button className="btn" disabled={!newOwner} {...offWhen(busy, transfer)}>
                   Transfer
                 </button>
               </React.Fragment>
@@ -10936,8 +11560,7 @@ function ScenarioSettingsModal({ scenario, users, currentUserId, isSuper,
               Nothing is actually destroyed — a SuperAdmin can restore it, with
               all of its systems, flows and history intact.
             </p>
-            <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}
-                    disabled={busy}>Delete scenario</button>
+            <button className="btn btn-danger" {...offWhen(busy, () => setConfirmDelete(true))}>Delete scenario</button>
           </React.Fragment>
         )}
       </div>
@@ -11026,10 +11649,13 @@ function AddScenarioModal({ scenarios, users, currentUserId, onClose, onSave }) 
   const toggleFocus = (id) =>
     setFocus(focus.includes(id) ? focus.filter(x => x !== id) : [...focus, id]);
 
+  const dlgRef = useDialog(true, onClose);
+
   return (
-    <div className="modal-overlay"><div className="modal" role="dialog"
+    <div className="modal-overlay" ref={dlgRef}><div className="modal" role="dialog"
          aria-modal="true" aria-labelledby="add-scn-title">
-      <div className="modal-header" id="add-scn-title">Add Scenario
+      <div className="modal-header">
+        <h2 id="add-scn-title">Add Scenario</h2>
         <button className="panel-close" onClick={onClose} aria-label="Close">&times;</button></div>
       <div className="modal-body" ref={bodyRef}>
         {req.summary(form) && <div className="form-error-summary" role="alert">{req.summary(form)}</div>}
@@ -11122,7 +11748,7 @@ function AddScenarioModal({ scenarios, users, currentUserId, onClose, onSave }) 
       </div>
       <div className="modal-footer">
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={submit} disabled={busy}>
+        <button className="btn btn-primary" {...offWhen(busy, submit)}>
           {busy ? 'Creating\u2026' : 'Create Scenario'}
         </button>
       </div>
@@ -11160,6 +11786,36 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   const [elements, setElements] = useState([]);
   const [contributors, setContributors] = useState([]);
   const [selected, setSelected] = useState(null);
+  /* What had focus when the panel was opened, so closing it can give focus
+     back rather than dropping it on <body> — the same failure `offWhen` exists
+     to prevent, arriving by a different route: the element focus was sitting
+     on is inside the panel that just went away. Checked against the document
+     before use, because the row that opened the record may have been sorted,
+     filtered or refreshed out of existence in the meantime. */
+  const detailOpener = useRef(null);
+  /* The off-canvas navigation, below the 700px breakpoint. A disclosure
+     rather than a dialog: `aria-expanded` and `aria-controls` on the toggle,
+     which is the pattern for something that shows and hides in place. Focus
+     moves to the first nav item when it opens and back to the toggle when it
+     closes, because a drawer nobody can reach from the keyboard is decoration;
+     and it closes on Escape, on the scrim, and when a destination is chosen,
+     because it covers the content it is navigating to. */
+  const [navOpen, setNavOpen] = useState(false);
+  const navToggleRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const closeNav = useCallback(() => {
+    setNavOpen(false);
+    if (navToggleRef.current) navToggleRef.current.focus();
+  }, []);
+  useEffect(() => {
+    if (!navOpen) return;
+    const first = sidebarRef.current &&
+                  sidebarRef.current.querySelector('button.nav-item');
+    if (first) first.focus();
+    const onKey = (e) => { if (e.key === 'Escape') closeNav(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navOpen, closeNav]);
   const [detailData, setDetailData] = useState(null);
   const [detailType, setDetailType] = useState(null);
   const [showAddSystem, setShowAddSystem] = useState(false);
@@ -11272,8 +11928,8 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
         refresh();
         const n = (r.changed.system || 0) + (r.changed.data_flow || 0);
         notify(hidden
-          ? `${n} item(s) hidden. They are still in the scenario — use “Show hidden items” to bring them back.`
-          : `${n} item(s) shown again.`);
+          ? `${plural(n, 'item')} hidden. They are still in the scenario — use “Show hidden items” to bring them back.`
+          : `${plural(n, 'item')} shown again.`);
       })
       .catch(e => notify(e.message, true));
   }, [scenarioId, refresh, notify]);
@@ -11298,7 +11954,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
         const c = (r && r.changed) || {};
         const n = (c.system || 0) + (c.data_flow || 0);
         notify(n
-          ? `${n} item(s) are visible again.`
+          ? `${plural(n, 'item')} ${n === 1 ? 'is' : 'are'} visible again.`
           : 'Nothing was hidden in this scenario.');
       })
       .catch(e => { setConfirmUnhide(false); notify(e.message, true); });
@@ -11324,26 +11980,31 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   }, [view, refresh]);
 
   const selectSystem = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'system', id });
     api.get(`/api/systems/${id}`).then(d => { setDetailData(d); setDetailType('system'); });
   }, []);
 
   const selectFlow = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'flow', id });
     api.get(`/api/flows/${id}`).then(d => { setDetailData(d); setDetailType('flow'); });
   }, []);
 
   const selectElement = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'element', id });
     api.get(`/api/elements/${id}`).then(d => { setDetailData(d); setDetailType('element'); });
   }, []);
 
   const selectContributor = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'contributor', id });
     api.get(`/api/contributors/${id}`).then(d => { setDetailData(d); setDetailType('contributor'); });
   }, []);
 
   const selectTask = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'task', id });
     api.get(`/api/tasks/${id}`).then(d => { setDetailData(d); setDetailType('task'); });
   }, []);
@@ -11402,7 +12063,20 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
     setWhatsNew([]);
   };
 
-  const closeDetail = () => { setSelected(null); setDetailData(null); setDetailType(null); };
+  const closeDetail = () => {
+    setSelected(null); setDetailData(null); setDetailType(null);
+    /* `<body>` is not somewhere to send focus, and it is what we captured
+       whenever the record was opened by something that does not take focus —
+       a diagram node, or a click the browser did not move focus for. The
+       fallback is the main region, which already carries tabIndex -1 for the
+       skip link, so focus lands at the top of the content rather than nowhere. */
+    const back = detailOpener.current;
+    detailOpener.current = null;
+    const usable = back && back !== document.body &&
+                   document.contains(back) && back.focus;
+    if (usable) back.focus();
+    else { const main = document.getElementById('main-content'); if (main) main.focus(); }
+  };
 
   // Saving where an arrow attaches and how it bends. Fire-and-forget like node
   // dragging: it happens constantly while arranging a diagram, and a failed
@@ -11447,11 +12121,13 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   const exitSchema = useCallback(() => { setView('diagram'); closeDetail(); }, []);
 
   const selectSchemaTable = useCallback((id) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'schema_table', id });
     api.get(`/api/schema/tables/${id}`).then(d => { setDetailData(d); setDetailType('schema_table'); });
   }, []);
 
   const selectSchemaColumn = useCallback((id, tableId) => {
+    detailOpener.current = document.activeElement;
     setSelected({ type: 'schema_column', id, parentTableId: tableId });
     api.get(`/api/schema/columns/${id}`).then(d => { setDetailData(d); setDetailType('schema_column'); });
   }, []);
@@ -11625,48 +12301,86 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
     // all, and would show neither definitions nor hiding.
     <FieldDefs.Provider value={fieldMeta}>
     <div className="app">
-      <div className="sidebar">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      {/* Mounted once, for the life of the shell — see the note at LiveRegion
+          for why it cannot be created along with its first message. */}
+      <LiveRegion />
+      {/* The scrim is `aria-hidden` and not focusable on purpose. Closing the
+          drawer already has two keyboard paths — Escape, and the toggle, which
+          is where focus is sent — so a third tab stop that reads as nothing
+          would be noise. That is the one case where a click-only element is
+          not a 2.1.1 failure: the *function* is reachable, which is what the
+          criterion asks. It is `display: none` above the breakpoint, so it
+          cannot cover the app at full width even if the state says open. */}
+      {navOpen && <div className="nav-scrim" aria-hidden="true" onClick={closeNav} />}
+      <div className={`sidebar${navOpen ? ' nav-open' : ''}`}
+           id="main-nav" ref={sidebarRef}>
         <div className="sidebar-header">
           <SidebarBrand settings={settings} title={appTitle} subtitle={appSubtitle} />
         </div>
-        <nav className="sidebar-nav" aria-label="Main">
+        {/* One handler for every nav item rather than seventeen: the drawer
+            covers the content it is navigating to, so choosing a destination
+            has to close it. Guarded on `navOpen` so that at full width, where
+            the toggle is `display: none` and focusing it would do nothing,
+            this is not in the way. */}
+        <nav className="sidebar-nav" aria-label="Main"
+             onClick={e => { if (navOpen && e.target.closest('button.nav-item')) closeNav(); }}>
+          {/* Every one of these is a <button>, not a <div>. See the note at
+              `.nav-item` in the stylesheet: as divs they were unreachable by
+              keyboard and invisible to the accessibility tree, which meant no
+              catalog could be opened without a mouse. `aria-current="page"`
+              is what tells a screen reader which one you are on — the
+              `active` class only says it in color. */}
           <div className="nav-section">Views</div>
-          <div className={`nav-item ${view==='diagram' && !inScenario ?'active':''}`}
+          <button type="button" className={`nav-item ${view==='diagram' && !inScenario ?'active':''}`}
+               aria-current={view==='diagram' && !inScenario ? 'page' : undefined}
                onClick={()=>{ switchView(null); setView('diagram'); }}>
-            <span className="nav-icon">&#9678;</span> {LIVE_LABEL}</div>
+            <span className="nav-icon" aria-hidden="true">&#9678;</span> {LIVE_LABEL}</button>
           {scenarios.map(s => (
-            <div key={s.scenario_id}
+            <button type="button" key={s.scenario_id}
                  className={`nav-item nav-scenario ${scenarioId===s.scenario_id?'active':''}`}
+                 aria-current={scenarioId===s.scenario_id ? 'page' : undefined}
                  onClick={()=>{ switchView(s.scenario_id); setView('diagram'); }}
-                 title={s.description || ''}>
-              <span className="nav-icon">&#9633;</span> {s.name} (Scenario)
-            </div>
+                 title={s.description || undefined}>
+              <span className="nav-icon" aria-hidden="true">&#9633;</span> {s.name} (Scenario)
+            </button>
           ))}
           {canEdit && (
-            <div className="nav-item nav-add" onClick={()=>{ setShowAddScenario(true); loadUsersForInvite(); }}>
-              <span className="nav-icon">+</span> Add Scenario
-            </div>
+            <button type="button" className="nav-item nav-add" onClick={()=>{ setShowAddScenario(true); loadUsersForInvite(); }}>
+              <span className="nav-icon" aria-hidden="true">+</span> Add Scenario
+            </button>
           )}
           <div className="nav-section">Catalog</div>
-          <div className={`nav-item ${view==='systems'?'active':''}`} onClick={()=>setView('systems')}><span className="nav-icon">&#9634;</span> Systems ({systems.length})</div>
-          <div className={`nav-item ${view==='flows'?'active':''}`} onClick={()=>setView('flows')}><span className="nav-icon">&#8594;</span> Data Flows ({flows.length})</div>
-          <div className={`nav-item ${view==='elements'?'active':''}`} onClick={()=>setView('elements')}><span className="nav-icon">&#9830;</span> Data Elements ({elements.length})</div>
-          <div className={`nav-item ${view==='contributors'?'active':''}`} onClick={()=>setView('contributors')}><span className="nav-icon">&#9787;</span> Contributors ({contributors.length})</div>
-          <div className={`nav-item ${view==='tasks'?'active':''}`} onClick={()=>setView('tasks')}><span className="nav-icon">&#10003;</span> Tasks ({tasks.length})</div>
+          <button type="button" className={`nav-item ${view==='systems'?'active':''}`} aria-current={view==='systems'?'page':undefined} onClick={()=>setView('systems')}><span className="nav-icon" aria-hidden="true">&#9634;</span> Systems ({systems.length})</button>
+          <button type="button" className={`nav-item ${view==='flows'?'active':''}`} aria-current={view==='flows'?'page':undefined} onClick={()=>setView('flows')}><span className="nav-icon" aria-hidden="true">&#8594;</span> Data Flows ({flows.length})</button>
+          <button type="button" className={`nav-item ${view==='elements'?'active':''}`} aria-current={view==='elements'?'page':undefined} onClick={()=>setView('elements')}><span className="nav-icon" aria-hidden="true">&#9830;</span> Data Elements ({elements.length})</button>
+          <button type="button" className={`nav-item ${view==='contributors'?'active':''}`} aria-current={view==='contributors'?'page':undefined} onClick={()=>setView('contributors')}><span className="nav-icon" aria-hidden="true">&#9787;</span> Contributors ({contributors.length})</button>
+          <button type="button" className={`nav-item ${view==='tasks'?'active':''}`} aria-current={view==='tasks'?'page':undefined} onClick={()=>setView('tasks')}><span className="nav-icon" aria-hidden="true">&#10003;</span> Tasks ({tasks.length})</button>
           <div className="nav-section">About</div>
-          <div className={`nav-item ${view==='releases'?'active':''}`} onClick={()=>setView('releases')}><span className="nav-icon">&#9873;</span> Release Notes</div>
+          <button type="button" className={`nav-item ${view==='releases'?'active':''}`} aria-current={view==='releases'?'page':undefined} onClick={()=>setView('releases')}><span className="nav-icon" aria-hidden="true">&#9873;</span> Release Notes</button>
           {(isAdmin || isSuper) && <div className="nav-section">Administration</div>}
-          {isAdmin && <div className={`nav-item ${view==='users'?'active':''}`} onClick={()=>setView('users')}><span className="nav-icon">&#9781;</span> Users</div>}
-          {isSuper && <div className={`nav-item ${view==='preferences'?'active':''}`} onClick={()=>setView('preferences')}><span className="nav-icon">&#9881;</span> Preferences</div>}
-          {isSuper && <div className={`nav-item ${view==='audit'?'active':''}`} onClick={()=>setView('audit')}><span className="nav-icon">&#9998;</span> Audit Log</div>}
+          {isAdmin && <button type="button" className={`nav-item ${view==='users'?'active':''}`} aria-current={view==='users'?'page':undefined} onClick={()=>setView('users')}><span className="nav-icon" aria-hidden="true">&#9781;</span> Users</button>}
+          {isSuper && <button type="button" className={`nav-item ${view==='preferences'?'active':''}`} aria-current={view==='preferences'?'page':undefined} onClick={()=>setView('preferences')}><span className="nav-icon" aria-hidden="true">&#9881;</span> Preferences</button>}
+          {isSuper && <button type="button" className={`nav-item ${view==='audit'?'active':''}`} aria-current={view==='audit'?'page':undefined} onClick={()=>setView('audit')}><span className="nav-icon" aria-hidden="true">&#9998;</span> Audit Log</button>}
         </nav>
       </div>
 
-      <div className={`main-area${inScenario ? ' scenario-view' : ''}`}>
+      {/* The one `main` landmark. `tabindex="-1"` so the skip link above
+          actually moves focus here rather than only scrolling. */}
+      <main id="main-content" tabIndex={-1} className={`main-area${inScenario ? ' scenario-view' : ''}`}>
         <div className="toolbar">
+          {/* Shown only below the breakpoint, by CSS. The glyph is decorative
+              and the button carries the name, because a screen reader reads
+              "\u2630" as a box-drawing character or skips it entirely. */}
+          <button type="button" className="nav-toggle" ref={navToggleRef}
+                  aria-expanded={navOpen} aria-controls="main-nav"
+                  aria-label={navOpen ? 'Hide navigation' : 'Show navigation'}
+                  onClick={() => navOpen ? closeNav() : setNavOpen(true)}>
+            <span aria-hidden="true">&#9776;</span>
+          </button>
           {view==='schema'
-            ? <span className="breadcrumb"><span className="crumb-link" onClick={exitSchema}>{scenarioLabel(scenario)}</span><span className="crumb-sep">&rsaquo;</span><span>{schemaSystemName} &mdash; Database Schema</span></span>
-            : <span className="toolbar-title">
+            ? <h2 className="breadcrumb"><button type="button" className="crumb-link" onClick={exitSchema}>{scenarioLabel(scenario)}</button><span className="crumb-sep" aria-hidden="true">&rsaquo;</span><span>{schemaSystemName} &mdash; Database Schema</span></h2>
+            : <h2 className="toolbar-title">
                 {(VIEW_TITLES[view] || '')}
                 {SCOPED_VIEWS.includes(view) && (
                   <React.Fragment>
@@ -11675,7 +12389,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
                     {inScenario && <span className="scenario-badge">Scenario</span>}
                   </React.Fragment>
                 )}
-              </span>}
+              </h2>}
           {SCOPED_VIEWS.includes(view) && scenarios.length > 0 && (
             <ScenarioPicker scenarios={scenarios} current={scenarioId} onChange={switchView} />
           )}
@@ -11818,6 +12532,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
                                                 currentVersion={version} />}
           {['diagram','schema','systems','flows','elements','contributors','tasks'].includes(view) &&
             <DetailPanel data={detailData} type={detailType} onClose={closeDetail} onSave={handleSave}
+                         focusKey={selected ? `${selected.type}:${selected.id}` : null}
                          onDelete={deleteRecord} onRetire={retireRecord}
                          fieldMeta={fieldMeta}
                          systems={systems} flows={flows} taskTypes={taskTypes}
@@ -11830,7 +12545,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
                          isSuper={isSuper}
                          systemTypes={systemTypes} onSchemaChanged={refresh} />}
         </div>
-      </div>
+      </main>
 
       {showScenarioSettings && scenario && (
         <ScenarioSettingsModal scenario={scenario} users={allUsers}

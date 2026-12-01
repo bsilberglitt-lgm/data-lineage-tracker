@@ -467,6 +467,117 @@ without removing the slot, which is how a required field list is emptied.
     },
 
     # ------------------------------------------------------------ governance
+    # Added in 0.11.0, with that release's keyboard and screen reader work.
+    # VIEWER, and tagged to no screen: it applies to every screen equally, so
+    # putting it in "For this screen" everywhere would push the article that
+    # actually explains the screen you are on further down thirteen times over.
+    # It is in the index and findable by search \u2014 and the keywords matter more
+    # here than anywhere else, because somebody looking for this will search
+    # for the assistive technology they use rather than for our wording.
+    {
+        "id": "keyboard-and-screen-readers",
+        "title": "Using the tracker with a keyboard or a screen reader",
+        "summary": "Every screen without a mouse: moving around, opening "
+                   "records, windows and Escape, what a screen reader "
+                   "announces, and the parts that still need a mouse.",
+        "screens": [],
+        "min_role": permissions.VIEWER,
+        "keywords": ["keyboard", "keyboard only", "no mouse", "tab", "tab key",
+                     "shift tab", "escape", "esc", "enter", "spacebar",
+                     "shortcut", "shortcuts", "accessibility", "accessible",
+                     "a11y", "screen reader", "screenreader", "voiceover",
+                     "nvda", "jaws", "narrator", "talkback", "blind",
+                     "low vision", "zoom", "magnify", "508", "section 508",
+                     "wcag", "vpat", "ada", "disability", "assistive",
+                     "assistive technology", "skip link", "skip to content",
+                     "focus", "contrast", "color blind", "colorblind",
+                     "small screen", "tablet", "narrow"],
+        "body": """\
+The whole application can be used without a mouse, and is regularly tested to
+ensure accessibility.
+
+## Moving around
+
+**Tab** moves forward through everything you can use; **Shift + Tab** moves
+back. The first Tab on any page offers **Skip to main content**, which jumps
+past the navigation to the screen you are looking at.
+
+In the sidebar, **Enter** opens whichever view or scenario you are on. The one
+you are currently looking at is announced as the current page.
+
+## Opening and editing a record
+
+In any catalog \u2014 Systems, Data Flows, Data Elements, Contributors, Tasks \u2014
+Tab to a record's **name** and press Enter. The name is a button; the rest of
+the row is still clickable for anyone using a mouse.
+
+Opening a record moves you **into the details panel**, so the next Tab is
+inside the record rather than back at the top of the page, and a screen reader
+reads the record's name as it opens. Pressing **Edit** moves you to the same
+place, now reading "Edit:" and the name, which is how you know the mode
+changed. Closing the panel puts you back on the record you came from.
+
+On a table's column headings, **Enter** or **Space** sorts by that column, and
+the result is announced \u2014 "Sorted by Name, ascending".
+
+## Dropdowns
+
+Every dropdown that chooses from a list of records is a box you can type into.
+**Down arrow** opens the whole list, typing narrows it, the arrow keys move
+through it, **Enter** chooses, and **Escape** closes it without choosing.
+
+Escape closes the dropdown and leaves the window it sits in open. You need two
+presses to get out of both, the first press undoes the thing you just opened.
+
+## Windows
+
+Every window \u2014 Add System, Your profile, a confirmation, all of them \u2014
+behaves the same way:
+
+* Opening it moves you into it, and a screen reader reads its name first.
+* **Tab stays inside it.** Tabbing past the last control wraps round to the
+  first rather than wandering off into the page behind.
+* **Escape closes it**, and you are returned to the button you opened it from.
+* A confirmation opened on top of another window closes only itself.
+
+## A screen reader
+
+Tested with **VoiceOver on Safari**. Every control has a label that is read
+out, every screen has a heading naming it, the navigation and the main content
+are landmarks you can jump between, and errors \u2014 a wrong password, a form
+missing a required field \u2014 are announced when they appear.
+
+NVDA and JAWS on Windows have not been tested. The markup follows the same
+standards, so it should behave - please report if it does not.
+
+## Small screens and zoom
+
+Below about 700 pixels wide \u2014 a tablet in portrait, a window beside another
+window \u2014 the sidebar collapses behind a **menu button** at the top left, and
+the content takes the full width. The menu closes when you choose somewhere to
+go, and on **Escape**.
+
+Zooming the page to 200% or 400% works and reflows rather than cutting
+anything off. A browser setting that enlarges *only* text will not do much
+here; page zoom is the one to use.
+
+## What still needs a mouse
+
+* Moving a system box, adjusting where an arrow attaches or how it bends, and
+  repositioning the circle for a task.
+* Nothing is out of reach as a result. Position is only layout \u2014 every
+  system, flow and task is fully readable and editable from its catalog and
+  details panel, and the diagram itself is described for screen readers with a
+  pointer to the tables that carry the same information in a form you can
+  navigate.
+
+## If something does not work
+
+Please report it. The known gaps are listed in `ACCESSIBILITY.md` in the
+repository, alongside the measurements behind them. If you discover something
+not already on that list, we'd like to know about it.
+""",
+    },
     {
         "id": "governance-inheritance",
         "title": "Governance and inheritance",

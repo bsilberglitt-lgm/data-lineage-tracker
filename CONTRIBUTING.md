@@ -101,11 +101,14 @@ Each catches a class of bug that compiles cleanly and fails at runtime:
 - **`check_jsx.py`** — a syntax error in the one inline script block yields a
   blank page, not an error. This is a structural scan rather than a parser, so
   a pass is not proof; see below.
-- **`check_identifiers.py`** — five narrow rules finding names that are used
+- **`check_identifiers.py`** — six narrow rules finding names that are used
   and declared nowhere. That compiles perfectly and throws on render, which
   means a blank page after sign-in. One rule is about *scope* rather than
   spelling: a component declared at column zero cannot close over another
-  component's variables, so a bare name it forwards must be its own.
+  component's variables, so a bare name it forwards must be its own. Another
+  reads the names handed to `offWhen`, because spreading props moved a third
+  of the file's event handlers into argument position where the earlier rules
+  could not see them.
 - **`check_payloads.py`** — the update handlers write only the keys they are
   sent, so a field the server accepts and the browser never sends is
   **silently unsaveable**: the control appears, the save returns 200, and the

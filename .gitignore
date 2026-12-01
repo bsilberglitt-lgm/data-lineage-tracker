@@ -22,6 +22,11 @@ lineage.db-shm
 # Generated exports
 *.xlsx
 
+# Throwaway credentials for the accessibility evaluation's own test accounts,
+# on a local database only. Untracked for the obvious reason, and kept in a
+# file rather than in chat so the value is somewhere you can look it up.
+vpat/test-accounts.local.txt
+
 # Python
 __pycache__/
 *.pyc

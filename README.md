@@ -159,7 +159,8 @@ find out what the documentation assumes.
 | [`SECURITY.md`](SECURITY.md) | What it does, where it stops, how to report a problem |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Changing the code |
 | [`SCENARIOS.md`](SCENARIOS.md) | How scenario planning is designed |
-| [`ACCESSIBILITY.md`](ACCESSIBILITY.md) | WCAG contrast measurements and known gaps |
+| [`ACCESSIBILITY.md`](ACCESSIBILITY.md) | WCAG 2.1 AA measurements — contrast, keyboard operability, screen reader support — and the known gaps |
+| [`vpat/`](vpat/) | The accessibility evaluation behind that report: findings, how each was measured, and the remediation plan |
 | [`CLAUDE.md`](CLAUDE.md) | The engineering journal — every rule, with the bug that produced it |
 | [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) | How a release is done |
 | [`backup/README.md`](backup/README.md) | The nightly backup job and the restore procedure |

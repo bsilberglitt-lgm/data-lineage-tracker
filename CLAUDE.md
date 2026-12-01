@@ -2987,6 +2987,389 @@ import can be reverted, and nothing ever displays it back — so a dump carrying
 retained backups, invisibly. Say "schema-only script" out loud to anybody
 starting an import.
 
+### Nothing in this project can see a broken CSS rule
+
+All four static checks pass on a stylesheet with garbage in the middle of it.
+`check_jsx.py` reads JSX structure, `check_identifiers.py` reads names,
+`check_payloads.py` reads the API contract, and the catalog generator reads
+field components. **None of them parses CSS**, and neither does the Babel
+compile in `check_jsx.sh` — the stylesheet is a `<style>` block, not script.
+
+Found during the accessibility work, by making the mistake this file already
+records in another language. The note explaining a new rule was written as
+prose starting immediately after the previous comment's closing `*/`:
+
+```css
+   class carries the spacing of the place it was written for. */
+   And `display: flex` has to be restated here, …
+.login-box label.check-inline { display: flex; gap: 10px; }
+```
+
+Everything from `And` on is not a comment. The parser discards until it can
+recover, and what it discarded included the rule underneath. Four checks
+green, the page unchanged, and the only evidence was reading
+`getComputedStyle` out of the running browser: `display: block, gap: 6px`,
+the old behavior.
+
+**So: a CSS change is verified by measuring the rendered result, never by the
+checks passing.** The same applies to the lesson's twin, already recorded for
+Python under "Python processes `\uXXXX` even inside a raw string" — a comment
+written about an edit can be destroyed by the syntax it is describing.
+
+### A control must not be `disabled` by the press that activated it
+
+`disabled={busy}` on the button you just pressed is the obvious way to stop a
+second submit, and it destroys focus: a disabled element cannot hold focus, so
+the browser drops it to `<body>`. A screen reader announces that jump with a
+sound and abandons whatever it was reading — which, on a form, is the
+`role="alert"` the press was about to produce. Ben heard exactly that running
+VoiceOver on a failed sign-in: `"In-"`, a bell, then silence. The live regions
+added for WCAG 4.1.3 are what made a long-standing defect audible.
+
+So `offWhen(busy, handler)` is spread into the element instead. It sets
+`aria-disabled`, which announces the control as unavailable and leaves it
+focusable, and **the guarded handler is what actually stops the second press —
+the attribute does not.** For a `type="submit"` button the guard has to be in
+the submit handler as well, because `aria-disabled` does not stop a form
+submitting; all six of those carry `if (busy) return;` after
+`ev.preventDefault()`.
+
+Three things to keep right:
+
+- **Only the press-caused half moves.** A control that was *already*
+  unavailable before the press — Sign In with an empty password, the last page
+  of a list, a field locked by the system — keeps plain `disabled`, because
+  nothing is focused on it at the moment it changes and `disabled` is the
+  stronger guarantee. Where a condition was both, `disabled={busy || !code}`
+  became `disabled={!code}` plus the `aria-disabled`.
+- **Three controls deliberately still use `disabled`**: the field-hide checkbox
+  in Preferences and the two scenario `<select>`s. They are controlled React
+  inputs, so a guarded `onChange` that ignores a change can leave the DOM
+  showing a value the state does not hold — a worse failure than the one being
+  fixed, and none of the three has a live region attached.
+- **`.btn` had no `:disabled` styling at all** before this, so a button
+  mid-save looked entirely pressable and only its label said otherwise. Both
+  forms are styled together now, so which one a call site uses never changes
+  how it looks.
+
+The count is worth recording because the first grep got it wrong: searching for
+the bare `disabled={busy}` found 26 and missed nine written
+`disabled={busy || !code}`, which have the same defect whenever the busy half
+is what changes. **Thirty-five controls, not 26.**
+
+Verified by measurement rather than reasoning — a 25ms poll on
+`document.activeElement` through a failed sign-in, before and after:
+
+    before:  INPUT#login-password  ->  BODY             (and stays there)
+    after:   INPUT#login-password  ->  BUTTON "Sign In" (and stays there)
+
+and, on a save slowed to 900ms, two further presses during the flight produced
+no second request.
+
+#### The lookbehind that made a new check match only its own definition
+
+Converting those call sites moved 32 handler names out of `onClick={handler}`
+and into argument position, where **rule 2 of `check_identifiers.py` could no
+longer see them** — and neither could rule 4, which reads only the name in
+front of a parenthesis, and that name is now `offWhen`. A mechanical edit had
+silently removed the only check on a third of the file's handlers. Rule 2c
+closes it, reading both names `offWhen` is handed.
+
+It was written with the same `(?<![.\w$])` lookbehind the other rules use to
+skip method calls, and **every call site reads `{...offWhen(`** — so the
+character in front of the name is the last dot of the spread, and the rule
+matched exactly one thing in the whole file: its own definition. It reported OK
+on a deliberately broken call site.
+
+Two lessons, the second more general than the first. A spread changes what
+precedes an identifier, so a lookbehind tuned for `obj.method(` is wrong for
+it. And **a new check must be proved to fail**: this one was green against
+real code and green against a planted fault, and only breaking a call site on
+purpose told the two apart. One success proves nothing about a check.
+
+### A label that looks attached is not a label
+
+Four places had a visible caption sitting beside or above a control and naming
+nothing programmatically — a `<label>` with no `htmlFor`, or text in a separate
+`<div>`. The control announces as a bare "edit text" or "pop up button", and the
+screen *looks* correctly labeled, which is why this survived every automated
+check and every look at the page: Preferences had the best heading structure in
+the application and the worst labeling at the same time.
+
+Every one of the 40 controls was in a window **written by hand**. `ModalField`,
+`ReqField` and `Combo` had been doing it correctly since they were built, so the
+three Add windows were already fine — and the Add **User** and Add **Release**
+windows, which predate those components and never adopted them, were not. That
+is the pattern to expect: the fault tracks whether a surface went through the
+shared component, not which release it shipped in.
+
+Three rules for new work:
+
+- **`htmlFor` plus an id, or `aria-label`.** A placeholder is not a name: it
+  disappears the moment anything is typed, and `aria-label` on an input with a
+  visible caption beside it is worse than `htmlFor`, because the two can then
+  say different things.
+- **A caption over a GROUP of controls is not a label** — the export dialog's
+  "Format" over four radios, a file name stated in the resource editor. A
+  `<label>` with no `for` and no control inside it is read as plain text, so the
+  radio group had no name at all. Use `.group-label` with `role="group"` and
+  `aria-labelledby`, which is what those two do now; `.group-label` shares the
+  `.form-group label` rule so the look cannot drift.
+- **The sentence under a setting is `aria-describedby`.** Reminder 3 makes that
+  description the one place a setting's reasoning lives on screen, so leaving it
+  unassociated means the person who most needs it is the one who has to go
+  looking for it.
+
+#### A name can be wrong without being missing, and the sweep above looked only for missing
+
+The sentence two paragraphs up — *the three Add windows were already fine* — was
+true of the question that sweep asked and false of the windows. The sweep
+computed every control's accessible name and reported the ones that came back
+empty. Six came back **populated and wrong**: `Descriptioni`,
+`Data Classificationi`, `Notesi`, `Manual Stepsi`, `Data Stewardi`,
+`Expected endi`, found during 0.11.0's own smoke test, after the release that
+claimed to have fixed labeling.
+
+The cause is one character of markup. `FieldInfo` — the definition marker, a
+`span.tip-mark` with `role="img"`, `tabIndex={0}` and its own `aria-label` —
+was rendered *inside* the `<label>`:
+
+```jsx
+<label htmlFor={id}>{label}<FieldInfo label={cleanLabel(label)} /></label>
+```
+
+Anything inside a `<label>` is part of the accessible name of the control that
+label names. So the marker's own content joined the name of the field beside
+it, and a screen reader announced "Description i" — or, walking the marker's
+`aria-label` instead, "Description What "Description" means".
+
+Three things make it worth its own entry:
+
+- **It is invisible on screen by construction.** The marker is *supposed* to sit
+  beside the label; it looks exactly right, which is why it survived the
+  evaluation, the roadmap and five releases.
+- **`aria-hidden` is the obvious fix and is wrong.** The marker is focusable, and
+  a focusable `aria-hidden` element is a worse defect than the one being fixed.
+  The marker moved **out of the label** instead, into a `.field-label-row` flex
+  wrapper that carries the label's own bottom margin — so the gap above the
+  input is still 4px, measured, with and without a marker.
+- **It only appears where a field has a definition**, so which controls are
+  affected depends on what an installation has defined. A fresh database shows
+  fewer than Ben's. A check that samples one deployment will under-report it.
+
+The general rule, and it is the third time this file has recorded a version of
+it: **ask whether the name is RIGHT, not whether it exists.** An empty name and
+a polluted one fail the same criterion, and only one of them is what a sweep
+for `(none)` finds. The dialog that named itself "Add System Close" was the same
+fault in a different element; this is what it looks like when the extra content
+is two characters long instead of five.
+
+**Measure, do not read.** The source made several clean surfaces look suspect —
+a bare `<label>` whose control turned out to carry `ariaLabel` a few lines
+down — and hid two of the four real ones. Computing the accessible name of
+every control on every screen and in every window found 40 where the roadmap,
+written from the source, had predicted 29. The probe is five lines: walk
+`aria-labelledby`, `aria-label`, `label[for]`, a wrapping `<label>`, `title`,
+and report what is left.
+
+### A live region set to the text it already holds says nothing
+
+`LiveRegion` is one polite `.sr-only` region mounted for the life of the app
+shell, and `announce(text)` is a plain function anything can call. It exists for
+a change a sighted person sees and a screen reader user does not — the catalog
+table silently reordering under a sort, which Ben's VoiceOver run found.
+
+Three properties, each of which was a bug in some earlier shape of this:
+
+- **It clears before it sets.** Writing the same string twice changes nothing in
+  the DOM, so nothing is announced the second time: sorting by Name, then ID,
+  then Name again would have gone quiet on the third press. The brief delay
+  between the two is what stops React batching them into one render that the
+  DOM only ever sees the final value of. Verified with a MutationObserver, which
+  is the only way to see the empty string that makes it work.
+- **It is mounted once and never keyed or conditionally rendered.** A live
+  region has to exist *before* its content changes, so one that appears
+  together with its first message announces nothing at all.
+- **It is not the notification banner.** That is also a live region, and a
+  toast on every sort would be visual noise for everybody in order to fix
+  something for one person.
+
+`useSort.toggle(key, label)` computes the next sort once and both stores and
+announces it, so the words and the table cannot disagree — announcing inside
+the state updater would be a side effect in a reducer, which React is free to
+run twice. The label comes from the caller because only the header knows it.
+
+### Opening a record moves focus to the panel heading
+
+Which answers two things at once: the heading is read, so a screen reader user
+learns which record opened, and the next Tab starts inside the panel rather than
+wherever they were standing. The panel is a `role="region"` named by that
+heading. Closing it returns focus to whatever opened it.
+
+Four details, three of which only measurement found:
+
+- **The effect must watch the panel being OPEN, not just the record changing.**
+  Selecting a record sets its identity immediately and *fetches* it, so at the
+  moment the identity changes there is no heading in the document yet — the ref
+  is null, nothing is focused, and the result is indistinguishable from having
+  written no code. The heading arrives a render later.
+- **Switching between reading and editing counts as a focus move**, because
+  pressing Edit *replaces* that button with Save and Cancel: the control just
+  pressed leaves the document, and a focused element that is removed takes focus
+  to `<body>` with it. That is the `offWhen` defect from a third direction, and
+  `aria-disabled` cannot help — only moving focus somewhere deliberate can. The
+  mode is therefore part of the key, and the heading reading "Edit: <record>" is
+  the announcement of the mode change as well.
+- **Everything else must NOT move focus.** Typing in a field, a refresh, a save
+  of something else — a key of record-plus-mode is what distinguishes a
+  deliberate change from a re-render, and a `focusedKey` ref keeps it to once
+  per change. Without that, every render would pull focus off whatever the
+  person had just reached for.
+- **The opener is restored only if it is still usable** — in the document, and
+  not `<body>` itself. A record opened from a diagram node, or by anything that
+  did not take focus, would otherwise send focus to `<body>` on close, which is
+  the thing being fixed. The fallback is `#main-content`, which already carries
+  `tabIndex -1` for the skip link.
+
+### The one media query, and the clipping it was hiding
+
+Until this the **only** `@media` block in the stylesheet was the print one, so
+the 260px sidebar sat beside the content at every width. Below 700px it is now
+an off-canvas drawer behind `.nav-toggle`.
+
+**700 rather than 320** because a breakpoint belongs where the layout stops
+working, not where the standard's threshold is: 260px of navigation beside a
+data table stops being reasonable well before 320, and a tablet in portrait
+wants the toggle anyway.
+
+**`visibility: hidden` is what keeps the closed drawer out of the tab order.**
+A transform alone leaves all seventeen of its buttons focusable and invisible,
+which is worse than having no breakpoint at all.
+
+**The drawer is a disclosure, not a dialog**: `aria-expanded` and
+`aria-controls` on the toggle, focus to the first nav item on open and back to
+the toggle on close, Escape and the scrim both close it, and choosing a
+destination closes it because the drawer covers what it is navigating to. One
+`onClick` on the `<nav>` does that for every item rather than seventeen
+handlers, guarded on `navOpen` so it is inert at full width. The scrim is
+`aria-hidden` and not focusable on purpose — closing already has two keyboard
+paths, so a third tab stop reading as nothing would be noise, and the
+*function* being reachable is what 2.1.1 asks.
+
+#### The failure was clipping, not a scrollbar
+
+`.main-area` is `overflow: hidden`, and at a real 320px viewport it reported a
+**630px scroll width**: Add Flow, Add Task, Export, both zoom buttons and the
+whole user menu were drawn outside a clipping container — **present, valid, and
+unreachable by any gesture.** A horizontal scrollbar is a 1.4.10 failure; a
+control nothing can scroll to is worse, and nothing in the project could see
+it, because the markup is valid and the buttons exist. `.toolbar`,
+`.stats-bar` and `.stats-actions` wrap below the breakpoint, and the toolbar
+grows rather than truncating so the view title and the signed-in person both
+stay readable.
+
+**Chrome will not make its own window narrower than 500px**, which is why this
+went unmeasured for a session. Measure in an **iframe** sized to 320px: it gets
+its own viewport, so media queries evaluate at its real width. Measure at a
+wide size too — the useful assertion is not only that narrow works but that
+`static`, 260px and unclipped still hold at 1200.
+
+#### A transition on `visibility` stopped `.focus()` working
+
+The first version listed `visibility` in the sidebar's transition for both
+states. A transition applies to the state being moved *to*, and **`visibility`
+is a discrete property** — transitioned, it flips partway through the duration
+rather than at the start. So for the first ~100ms of opening the drawer was
+still `hidden`, its first nav item was still unfocusable, and `.focus()` did
+nothing whatever: focus stayed on the toggle.
+
+**`.focus()` failing is completely silent.** No exception, no warning, no
+console line — the only evidence is reading `document.activeElement` afterwards.
+The open state now omits `visibility` from its transition list and the closing
+state keeps it, which is the only side it was wanted on: without it the panel
+disappears before it has finished sliding away. The asymmetry is deliberate and
+commented, because tidying the two rules into one is how this returns.
+
+### Dialogs: a hook on the overlay, not a wrapper component
+
+`useDialog(open, onClose)` gives all nineteen `.modal-overlay` call sites focus
+on open, focus back to the opener on close, Tab containment and Escape. It is a
+**hook on the element that already exists** rather than a `<Modal>` wrapper,
+and that is a deliberate trade rather than laziness: replacing two opening and
+two closing divs at nineteen sites is exactly the splice this file already
+records `check_jsx.py` passing with orphaned tags left behind, and a mis-paired
+tag here is a blank page. A `ref` plus one hook call changes no structure, so
+the scan's weakness is never in play.
+
+**`open` is a parameter, not inferred.** Four of these overlays render
+conditionally *inside* a larger component — `ReleasesScreen`,
+`ResourcesSection`, both type editors — where a hook at the call site would be
+a conditional hook. The hook sits at the top of the component and watches the
+flag.
+
+**Focus goes to the dialog container, not its first control**, which is the
+close button in every one of them. Focusing the container is what makes a
+screen reader read the dialog's name and role before its contents; Tab then
+reaches the first control. `tabindex="-1"` is set by the hook rather than at
+nineteen call sites.
+
+**`inert` on the background is deliberately absent.** These dialogs render
+inside `.app`, so inerting the app root would inert the dialog with it; doing
+it properly means portaling all nineteen out of the tree. `aria-modal="true"`
+plus a real focus trap covers the criteria. Revisit only if they move to a
+portal for some other reason.
+
+#### The key listener is on `document`, and the reason is React's delegation
+
+The first version listened on the overlay and ignored Escape when
+`e.defaultPrevented` was set, so that `Combo` — which calls `preventDefault()`
+on Escape while its list is open and does not stop propagation — would keep
+the key.
+
+**React attaches its handlers at the root container, which is above every
+overlay.** A native listener on the overlay therefore runs *first*,
+`defaultPrevented` is still false, and one Escape closed the dropdown and the
+whole window together. On `document` the handler bubbles last, so anything
+nested has already claimed the key if it wanted it.
+
+Two guards replace the `stopPropagation` that is meaningless once every dialog
+listens at the same node: the event must come from inside **this** dialog, and
+this dialog must not contain another one — which is what makes a
+`ConfirmDialog` opened from inside a window close only itself. `document` and
+`<body>` count as inside, because a key pressed when nothing in particular has
+focus belongs to the dialog on screen rather than to nobody; without that
+clause Escape was dead after a click on the backdrop.
+
+**The general rule: a native listener and a React handler on nested elements
+do not run in the order the DOM suggests.** Anything that cooperates with a
+React handler by reading `defaultPrevented` has to be attached at or above
+React's root.
+
+#### A hook below an early return is a conditional hook
+
+`NotificationsModal` and `WhatsNewModal` both open with
+`if (!items.length) return null;`. A hook inserted below that changes the hook
+count on the render where items first arrive, and React throws — a blank page.
+Both call it above the early return now, and the whole file was checked
+mechanically for others. **When adding a hook to an existing component, look
+for an early return above the insertion point**, which is the one thing a
+patch applied by position will not tell you.
+
+#### The header's text is an `<h2>` carrying the id
+
+`aria-labelledby` used to point at `.modal-header`, which also contains the
+close button, so names computed as "Add System Close". Moving the id onto an
+`<h2>` around the text fixes the name *and* gives every dialog a heading, in
+one edit rather than two. `.modal-header h2` inherits everything, so the
+header looks unchanged.
+
+**Four dialogs had no accessible name at all** — `AddTaskModal`,
+`UserFormModal`, `AddContributorModal`, `SystemTypesEditor — and the count was
+wrong twice before it was measured. Reading a four-line window of source around
+each overlay picks up `aria-label="Close"` from the **close button** and reads
+it as the dialog's name, and misses attributes on the next line. Third instance
+of the same error in this evaluation: **open the thing and compute the name.**
+
 ## Accessibility
 
 `ACCESSIBILITY.md` records the WCAG contrast measurements for every system-type
@@ -2996,6 +3379,45 @@ AA, so an arbitrary hex value would bypass that guarantee. The known gaps
 (focus trapping, no real screen reader testing) are listed there too.
 
 ## Not yet built
+
+- **A definition written for a hand-written read row never appears** (agreed
+  with Ben for the release after 0.11.0, found in 0.11.0's smoke test).
+
+  Measured on one system record: of seven definitions stored for `system`,
+  three showed the marker in the read view and **two did not** — `Type` and
+  `Classification`. The same definition shows correctly in the **edit** view,
+  so a SuperAdmin writes it, opens the record, and sees nothing.
+
+  The cause is that several rows in the read views are hand-written
+  `<div className="field-row"><span className="field-label">…</span>` rather
+  than `ReadField`, because they draw a badge or a Yes/No rather than text —
+  in `SystemReadView` those are Type, Status, Classification, Contains PII,
+  FERPA Protected and Audit Trail. `ReadField` renders `<FieldInfo>`; a
+  hand-written row does not, and nothing reports the gap.
+
+  These are **real catalog fields** — `system_type` is in the catalog and is
+  even `required` — which is what separates this from the four blocks that are
+  hand-written on purpose (a flow's display name and the three Manual Entry
+  inputs). Those carry no `col` and are not cataloged; these are.
+
+  Two things to get right when fixing it:
+
+  - **Do not count the affected rows by grepping for the label.** A label can
+    be hand-written in one view and a `ReadField` in another — "Description"
+    is both — so a label-based sweep over-reports. The honest count comes from
+    opening a record of each type and comparing the catalog's defined fields
+    against the markers actually rendered, which is the measure-don't-read rule
+    this file keeps relearning.
+  - **The generator cannot see this either**, which is why it is worth a check
+    rather than a one-time sweep. `gen_field_catalog.py` reads *edit* and
+    *read* labels to build the catalog; it does not ask whether the read row
+    can render a definition. A rule that fails when a cataloged field's read
+    row is hand-written would make the next one a decision rather than an
+    omission — the same shape as `unscanned_field_groups`.
+
+  The likely fix is a `ReadField` variant that takes rendered children (a
+  badge, a Yes/No) so those rows keep their appearance and gain the marker,
+  rather than teaching six hand-written blocks about `FieldInfo` separately.
 
 - Email notifications for tasks (assignment, overdue). The mailer is built and
   the only question left is the shape: per-event alerts raise who-opts-in and

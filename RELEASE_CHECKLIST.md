@@ -13,6 +13,23 @@ but if the two ever disagree, believe this one.
 
 ---
 
+> **Who can do each item.** Every checklist item below carries one of three
+> markers, because a good part of this list is mechanical and a good part of it
+> is not:
+>
+> - **(Claude)** — Claude can run it end to end and report the result, given
+>   access to your browser and the app running locally.
+> - **(you)** — needs you. Docker, a screen reader, a phone, your eyes on
+>   something visual, real email, or production.
+> - **(Claude, then you)** — Claude can do the mechanical part and tell you
+>   what is left, which is usually a visual judgment or a download prompt.
+>
+> The markers describe *capability*, not permission: nothing stops you running
+> a **(Claude)** item yourself, and on a release where something looks wrong
+> that is exactly what to do.
+
+---
+
 ## Environments
 
 | Environment | Where | Database | Purpose |
@@ -49,10 +66,10 @@ identical.)*
 
 ## Part 1 — Before you start
 
-- [ ] **Docker Desktop is running.** Look for the whale in the menu bar. If it
+- [ ] **(you)** **Docker Desktop is running.** Look for the whale in the menu bar. If it
   won't start, see *Troubleshooting → Docker won't start*.
 
-- [ ] **You have disk space.** Docker fills up quietly and then fails in
+- [ ] **(you)** **You have disk space.** Docker fills up quietly and then fails in
   confusing ways.
 
   ```bash
@@ -66,13 +83,13 @@ identical.)*
   docker system prune -a
   ```
 
-- [ ] **You have the latest code.**
+- [ ] **(you)** **You have the latest code.**
 
   ```bash
   git pull
   ```
 
-- [ ] **If the pull brought in a migration, restart so it runs.**
+- [ ] **(you)** **If the pull brought in a migration, restart so it runs.**
 
   ```bash
   docker compose restart app
@@ -84,7 +101,7 @@ identical.)*
   `Running upgrade 0005 -> 0006`. Nothing found and no migration in the pull is
   fine; nothing found *and* a new file in `alembic/versions/` is not.
 
-- [ ] **Start the app.**
+- [ ] **(you)** **Start the app.**
 
   ```bash
   docker compose up
@@ -107,7 +124,7 @@ identical.)*
   >
   > Stop a detached app with `docker compose down`.
 
-- [ ] **Sign in** at <http://localhost:8765> and confirm the app works *before*
+- [ ] **(you)** **Sign in** at <http://localhost:8765> and confirm the app works *before*
   you change anything. Knowing it was healthy at the start saves a lot of
   confusion later.
 
@@ -135,7 +152,7 @@ startup, and migrations only run at startup.
 > Confirm with <http://localhost:8765/api/version> — it must show the version
 > you expect.
 
-- [ ] **After any frontend edit**, check it still compiles:
+- [ ] **(Claude)** **After any frontend edit**, check it still compiles:
 
   ```bash
   python3 tools/check_jsx.py
@@ -149,6 +166,13 @@ startup, and migrations only run at startup.
 
 ## Part 3 — Pre-release verification
 
+> **All of Part 3 runs locally, before anything is committed or deployed.**
+> Parts 1 to 4 happen on your machine against `docker compose up`; Part 5 is
+> the commit and the push; Part 6 repeats the smoke test against production
+> once the deploy lands. So the smoke test is run **twice** — once on local
+> code that has not been committed, and once on production after it has.
+> If a release ever seems to say otherwise, this note is right and it is wrong.
+
 Run all of these, in order. They are grouped by what each one needs, which is
 also cheapest-first:
 
@@ -160,13 +184,13 @@ also cheapest-first:
 A new step belongs in the group whose prerequisites it shares — numbering it
 into the wrong group is how one ended up running after step 2.
 
-- [ ] **1a. JSX structural check**
+- [ ] **(Claude)** **1a. JSX structural check**
 
   ```bash
   python3 tools/check_jsx.py
   ```
 
-- [ ] **1b. Field catalog is current** — it is generated from the UI, so a
+- [ ] **(Claude)** **1b. Field catalog is current** — it is generated from the UI, so a
   field added or relabeled since the last run leaves it stale, and a stale
   catalog means that field cannot be given a definition:
 
@@ -177,7 +201,7 @@ into the wrong group is how one ended up running after step 2.
   If it reports being out of date, run it without `--check` and commit the
   result.
 
-- [ ] **1b-ii. Things that compile and are still wrong** — a lost `useState`
+- [ ] **(Claude)** **1b-ii. Things that compile and are still wrong** — a lost `useState`
   pair or handler throws at render, showing up as a **blank page after
   sign-in** with the reason only in the browser console; and a `\uXXXX`
   escape in JSX text renders as literal characters on the page:
@@ -186,7 +210,7 @@ into the wrong group is how one ended up running after step 2.
   python3 tools/check_identifiers.py --check
   ```
 
-- [ ] **1b-iii. Diagram geometry** — alignment snapping, angle snapping, the
+- [ ] **(you)** **1b-iii. Diagram geometry** — alignment snapping, angle snapping, the
   export extent, where a task's circle sits and which color it takes are pure
   functions, so they can be checked without a browser. Nothing here proves the
   dragging *feels* right or that the status marks are legible; those are the
@@ -204,7 +228,7 @@ into the wrong group is how one ended up running after step 2.
   the same files directly and are quicker. `node: command not found` just means
   you do not — use the script.
 
-- [ ] **1c. Every field the server accepts is actually sent** — the details
+- [ ] **(Claude)** **1c. Every field the server accepts is actually sent** — the details
   panel builds its save payloads by hand, and the update handlers write only
   the keys they are sent, so a field missing from a payload is silently
   unsaveable: the control works, the save succeeds, the value never changes:
@@ -217,7 +241,7 @@ into the wrong group is how one ended up running after step 2.
   a gap, add the field to the matching `saveData` in `DetailPanel`, or to
   `DORMANT` in the checker with a reason.
 
-- [ ] **2. Real Babel compile** (authoritative — this is the compiler the
+- [ ] **(you)** **2. Real Babel compile** (authoritative — this is the compiler the
   browser uses)
 
   ```bash
@@ -227,7 +251,7 @@ into the wrong group is how one ended up running after step 2.
   First run pulls a Node image and takes a minute. Expect
   `OK — JSX compiles cleanly`.
 
-- [ ] **3a. Automated end-to-end test** against local
+- [ ] **(you)** **3a. Automated end-to-end test** against local
 
   ```bash
   python3 selftest.py --email <your email>
@@ -239,7 +263,7 @@ into the wrong group is how one ended up running after step 2.
   Add a port only if the app is not on 8765: `python3 selftest.py 8765
   --email …`. A whole URL works too, which is what Part 6 uses.
 
-- [ ] **3b. Feature suites** — each release's own checks, against the same
+- [ ] **(you)** **3b. Feature suites** — each release's own checks, against the same
   running app. They are kept rather than thrown away so a later release cannot
   quietly undo an earlier one:
 
@@ -359,11 +383,11 @@ into the wrong group is how one ended up running after step 2.
   > password** of the account they borrowed if the login had succeeded. They
   > now prompt, and never change a password.
 
-- [ ] **4. Manual click-through.** *This is the step that catches what the
+- [ ] **(Claude, then you)** **4. Manual click-through.** *This is the step that catches what the
   others cannot.* Every bug that has reached production so far was invisible
   to the automated tests. See **Smoke test** below.
 
-- [ ] **5. Clean up Docker** after using the Babel check, which pulls an image
+- [ ] **(you)** **5. Clean up Docker** after using the Babel check, which pulls an image
   you only need occasionally:
 
   ```bash
@@ -390,24 +414,24 @@ into the wrong group is how one ended up running after step 2.
 
 Sign in as a **SuperAdmin** and confirm each:
 
-- [ ] Sign-in page loads and the **version number** in the bottom-right corner
+- [ ] **(Claude)** Sign-in page loads and the **version number** in the bottom-right corner
   is correct
-- [ ] Lineage diagram renders; dragging a node from its **border** moves it;
+- [ ] **(Claude)** Lineage diagram renders; dragging a node from its **border** moves it;
   clicking the **middle** opens the details panel
-- [ ] Systems, Data Flows, Data Elements, Contributors tables all load, and
+- [ ] **(Claude)** Systems, Data Flows, Data Elements, Contributors tables all load, and
   **column sorting** works
-- [ ] Open one record, **edit and save** a field, confirm it persists after a
+- [ ] **(Claude)** Open one record, **edit and save** a field, confirm it persists after a
   refresh
-- [ ] Schema drill-down opens on a system with a mapped schema; a table and a
+- [ ] **(Claude)** Schema drill-down opens on a system with a mapped schema; a table and a
   field both open their governance panels
-- [ ] **Resources**: add a link and upload a document on one record; confirm the
+- [ ] **(Claude, then you)** **Resources**: add a link and upload a document on one record; confirm the
   title is clickable, a document offers a download prompt, and a description shows
-- [ ] **Audit Log** loads (shows "Loading…" then rows — *not* "no history"),
+- [ ] **(Claude, then you)** **Audit Log** loads (shows "Loading…" then rows — *not* "no history"),
   filters work, CSV export downloads
-- [ ] **Users**, **Preferences**, and **Release Notes** screens all load
-- [ ] **System types**: the diagram key is alphabetical, its information button
+- [ ] **(Claude)** **Users**, **Preferences**, and **Release Notes** screens all load
+- [ ] **(Claude)** **System types**: the diagram key is alphabetical, its information button
   explains each type, and a SuperAdmin can edit them in Preferences
-- [ ] **Searchable dropdowns** (0.7.1) — every dropdown over a list of records
+- [ ] **(Claude)** **Searchable dropdowns** (0.7.1) — every dropdown over a list of records
   is now a box you can type into. Check a few, in the flyout *and* in an Add
   window, since they sit in different layouts:
   - Clicking one shows the **whole list**, even when it already has a value.
@@ -421,7 +445,7 @@ Sign in as a **SuperAdmin** and confirm each:
   - A long system name does not run underneath the little caret on the right
   - In the account picker on a contributor, accounts already linked to somebody
     are **grayed and unselectable**, naming who has them
-- [ ] **Task colors** (0.7.1) — on the diagram, with the key open:
+- [ ] **(Claude, then you)** **Task colors** (0.7.1) — on the diagram, with the key open:
   - **The key is not all gray.** Each of the five swatches shows its own
     color, matching the circles on the diagram. A stylesheet rule beats a
     `fill` attribute, so this is the thing to look at first
@@ -438,13 +462,13 @@ Sign in as a **SuperAdmin** and confirm each:
     empty, and confirm the circle goes red rather than staying yellow
   - A task with no status and a start date in the past is **orange**
   - A completed task with an end date in the past is **green**, not red
-- [ ] **The key earns its complexity** (0.7.1) — three states to check, which
+- [ ] **(Claude)** **The key earns its complexity** (0.7.1) — three states to check, which
   means looking at a view with no tasks as well as one with them:
   - A view with **no tasks**: no task entry in the key at all
   - Tasks present but nothing color-coded (no statuses, no dates past): a
     single **gray circle labeled "Task"**, not the five-row key
   - Set one status or let one date pass: the five-row key appears
-- [ ] **A task's window from its subtasks** (0.7.1) — the confusion this
+- [ ] **(Claude)** **A task's window from its subtasks** (0.7.1) — the confusion this
   removes is subtask dates entered while the task itself still reads blank:
   - Create a task with **no dates** and give its subtasks dates. The task's
     Expected Start and End show the **earliest subtask start** and the
@@ -458,7 +482,7 @@ Sign in as a **SuperAdmin** and confirm each:
     still be derived afterwards; if saving silently turns it into a fixed date
     the override is leaking
   - Clear the task's own date and confirm it goes **back to derived**
-- [ ] **Dates in order** (0.7.1) — on a task and on a subtask:
+- [ ] **(Claude)** **Dates in order** (0.7.1) — on a task and on a subtask:
   - Having set a start date, the date picker will not offer an **earlier** end
     date, and vice versa
   - A reversed pair is refused with a message naming both dates, and for a
@@ -466,9 +490,9 @@ Sign in as a **SuperAdmin** and confirm each:
   - After a refused save, the subtasks that were already there are **still
     there** — they are rewritten wholesale, so the check has to run first
   - Same-day start and end is accepted
-- [ ] **Add Task window** (0.7.1) — in a scenario, the **Proposed** checkbox is
+- [ ] **(Claude)** **Add Task window** (0.7.1) — in a scenario, the **Proposed** checkbox is
   above an **Overview** heading, matching Add System and Add Flow
-- [ ] **Dependencies** (0.8.0) — open a task, check **Add Dependencies** under
+- [ ] **(Claude)** **Dependencies** (0.8.0) — open a task, check **Add Dependencies** under
   the expected start date:
   - The picker lists every other task and can be typed into; the task itself
     is not offered
@@ -484,14 +508,14 @@ Sign in as a **SuperAdmin** and confirm each:
     dependency completes, then orange
   - Try to make a loop (A waits on B, then B waits on A). It is refused with
     a message, and the task is left as it was
-- [ ] **Dependencies in a scenario** (0.8.0) — with two linked tasks in the
+- [ ] **(Claude)** **Dependencies in a scenario** (0.8.0) — with two linked tasks in the
   live view, create a scenario. The copied task still has its dependency, and
   it points at the scenario's **own** copy rather than the live task
-- [ ] **Un-hide everything** (0.8.0) — in a scenario, the button asks for
+- [ ] **(Claude)** **Un-hide everything** (0.8.0) — in a scenario, the button asks for
   confirmation, and the message afterwards says how many items came back
-- [ ] **Help panel** (0.8.0) — on the Tasks screen, "For this screen" lists
+- [ ] **(Claude)** **Help panel** (0.8.0) — on the Tasks screen, "For this screen" lists
   the tasks article, and it opens
-- [ ] **Tasks** (0.7.0):
+- [ ] **(Claude, then you)** **Tasks** (0.7.0):
   - The sidebar shows a **Tasks** count; the catalog lists them with what each
     is attached to and, where there are steps, how many are done
   - **+ Add Task is visible on BOTH the lineage diagram and the Tasks
@@ -545,17 +569,17 @@ Sign in as a **SuperAdmin** and confirm each:
     marks it **Modified**, and Current Architecture is untouched
   - A task's **Proposed** checkbox appears in a scenario, checks and unchecks,
     and draws the circle with a dashed ring when checked
-- [ ] With a details panel open, clicking the diagram closes it (and the first
+- [ ] **(Claude)** With a details panel open, clicking the diagram closes it (and the first
   click does nothing else)
-- [ ] **Required fields**, in all three places a record can be edited — the Add
+- [ ] **(Claude)** **Required fields**, in all three places a record can be edited — the Add
   modals, a table row, and the details flyout: clear a required field, save, and
   confirm it is refused with a red highlight, a "this field is required"
   message, and the form scrolled back to the top so the summary is visible
-- [ ] **Delete**: a data flow can be deleted from its details panel (red button,
+- [ ] **(Claude)** **Delete**: a data flow can be deleted from its details panel (red button,
   "are you sure" prompt), and a system still used by a flow refuses to delete
   with an explanation rather than an error
-- [ ] Both deletions appear in the **Audit Log**
-- [ ] **Scenarios** — the release's main feature:
+- [ ] **(Claude)** Both deletions appear in the **Audit Log**
+- [ ] **(Claude)** **Scenarios** — the release's main feature:
   - Create one from Current Architecture; confirm it copies every system and
     the sidebar shows it as "… (Scenario)"
   - Inside it, the background is tinted and the header names the scenario
@@ -568,10 +592,10 @@ Sign in as a **SuperAdmin** and confirm each:
     there — then change a field's governance and confirm **Current
     Architecture's schema is unchanged**
   - **Then switch back to Current Architecture and confirm nothing changed**
-- [ ] **Help**: the **?** beside the version number opens the panel; search
+- [ ] **(Claude)** **Help**: the **?** beside the version number opens the panel; search
   finds an article; opening it on the diagram and inside a scenario suggests
   different articles first; a Viewer does not see the administration article
-- [ ] **Diagram arrows**: click an arrow's **line** — it turns blue, connection
+- [ ] **(Claude)** **Diagram arrows**: click an arrow's **line** — it turns blue, connection
   points appear on both systems, and each end shows a grab cursor. **Drag an end
   onto a different point** and confirm it stays after a refresh; clicking a point
   should also work. Confirm the **systems cannot be dragged** while adjusting.
@@ -579,26 +603,26 @@ Sign in as a **SuperAdmin** and confirm each:
   it; **Escape** leaves adjustment. Click the arrow's **label** and confirm it
   opens the record instead. **Reset arrow** returns it to automatic. Two flows between
   the same pair should already be drawn apart, and crossing lines should hop
-- [ ] **Display Name**: set one on a data flow (max 20 characters) and confirm
+- [ ] **(Claude)** **Display Name**: set one on a data flow (max 20 characters) and confirm
   the diagram shows it instead of the ID; clear it and the ID returns
-- [ ] **Field List**: add one to a data flow, attach a document, then **Clear**
+- [ ] **(Claude)** **Field List**: add one to a data flow, attach a document, then **Clear**
   it — the slot stays and the earlier version is still listed. **Remove** takes
   the slot away entirely on a data flow. On a Manual Entry system the slot can
   only be cleared, never removed
-- [ ] **Data flow naming**: in Add Data Flow, pick a source and a destination
+- [ ] **(Claude)** **Data flow naming**: in Add Data Flow, pick a source and a destination
   and confirm the **Name fills in as "<source> to <destination>"**; change one
   system and it should follow; type your own name and it must then survive
   changing a system. Repeat in a flow's details panel
-- [ ] **Release titles** are legible on the Releases screen (they were once dark
+- [ ] **(Claude)** **Release titles** are legible on the Releases screen (they were once dark
   blue on a dark blue bar)
-- [ ] **A modal does not close on an outside click.** Open Add Data Flow, type
+- [ ] **(Claude)** **A modal does not close on an outside click.** Open Add Data Flow, type
   something, click the dark area beside the window: it must stay open with the
   text intact. Confirm the **X** and **Cancel** both still close it. Check the
   same for Add System, Add Contributor, Add/Edit User, Add Scenario, Manage
   Scenario, Add Release and Add System Type
-- [ ] **Dropdowns fit.** In a data flow's details panel, the Source and
+- [ ] **(Claude)** **Dropdowns fit.** In a data flow's details panel, the Source and
   Destination dropdowns stay inside the panel with a long system name selected
-- [ ] **Logo**: in Preferences → General, choose a PNG and confirm the preview
+- [ ] **(Claude, then you)** **Logo**: in Preferences → General, choose a PNG and confirm the preview
   and the real sidebar both show it. Try each of the four **positions**, and
   **Hide the title text**, saving preferences after each. Check the sidebar
   still looks right and the navigation has not shifted. Confirm the logo also
@@ -608,105 +632,105 @@ Sign in as a **SuperAdmin** and confirm each:
   something that is not an image — rename a `.txt` to `.png` — and confirm it
   is refused straight away. Then **Remove** it, save, and confirm both screens
   go back to the title
-- [ ] **Retire in a scenario**: open a system copied from Current Architecture,
+- [ ] **(Claude)** **Retire in a scenario**: open a system copied from Current Architecture,
   choose **Retire in this scenario**, and confirm it stays on the diagram faded
   and struck through. **Not retired after all** should undo it. On something the
   scenario itself proposed, Retire should be absent. Check Current Architecture
   is unaffected, and that saving the record with the **Proposed** box changed
   does not quietly un-retire it
-- [ ] **Edit a resource**: correct the title, description and — on a link — the
+- [ ] **(Claude)** **Edit a resource**: correct the title, description and — on a link — the
   web address, and confirm the version history survives. Check **Clear** and
   **Remove** both explain themselves on hover
-- [ ] **Tooltips** appear promptly, from anywhere on the button rather than one
+- [ ] **(you)** **Tooltips** appear promptly, from anywhere on the button rather than one
   spot, and appear when you reach a control by **Tab** as well as by mouse
-- [ ] **Short upward data flow**: place two systems almost on top of each other
+- [ ] **(Claude, then you)** **Short upward data flow**: place two systems almost on top of each other
   with a flow from the lower to the upper, and confirm the label does not cover
   the arrowhead. Check a long flow and a sideways flow still look as they did
-- [ ] **Invite the same people**: branch a scenario that has collaborators, check
+- [ ] **(Claude)** **Invite the same people**: branch a scenario that has collaborators, check
   the box, and confirm they arrive with the roles they had. Try it with someone
   both carried over and separately invited — it should not error
-- [ ] **Status** no longer offers Deprecated, for systems or data flows
-- [ ] **Field definitions**: in Preferences → General, pick a field, write a
+- [ ] **(Claude)** **Status** no longer offers Deprecated, for systems or data flows
+- [ ] **(Claude)** **Field definitions**: in Preferences → General, pick a field, write a
   definition and save. Open a record of that type and confirm an information
   marker appears beside the field in **both** the read and the edit view, and
   that pointing at it and reaching it with **Tab** both show the text. Pick a
   field whose label differs by view — *Classification* on a system — and check
   the marker appears in both places from the single definition. Then clear it
   and confirm the marker disappears
-- [ ] **Shared definitions**: pick **Data Steward**, check *use one definition
+- [ ] **(Claude)** **Shared definitions**: pick **Data Steward**, check *use one definition
   everywhere this field appears*, and save. Confirm the marker shows the same
   text on a system, a data flow and a data element. Then write a different
   definition for the data flow alone and confirm it overrides there while the
   others keep the shared wording; remove that override and the shared wording
   should reappear
-- [ ] **Person-picker fields appear in the list**: *Data Steward* under System →
+- [ ] **(Claude)** **Person-picker fields appear in the list**: *Data Steward* under System →
   Data Management, and *Owner* and *Data Steward* under Data Flow → Ownership.
   Those are drawn by a different component and were missing from the catalog
   at first
-- [ ] Sign out, and confirm you are returned to the sign-in page
+- [ ] **(Claude)** Sign out, and confirm you are returned to the sign-in page
 
 Then, in a **private/incognito window**, sign in as a **Viewer** test account:
 
-- [ ] No Edit or Delete buttons anywhere
-- [ ] No Administration section in the sidebar
-- [ ] Dragging a diagram node does nothing
+- [ ] **(Claude)** No Edit or Delete buttons anywhere
+- [ ] **(Claude)** No Administration section in the sidebar
+- [ ] **(Claude)** Dragging a diagram node does nothing
 
 **Two-factor authentication** — the QR code is the one thing in this project
 no check can judge, because the only instrument for it is a phone. It has
 already rendered perfectly and failed to scan twice, both times from how it
 was *sized*:
 
-- [ ] Your profile → **Set up two-factor authentication**. **Scan the code
+- [ ] **(you)** Your profile → **Set up two-factor authentication**. **Scan the code
       with a real phone.** A code that looks right and will not scan is the
       expected failure here, not a far-fetched one
-- [ ] Confirm with the code from the app, and save the ten recovery codes
-- [ ] Sign out and in: the code is asked for, and a wrong one says **Code not
+- [ ] **(you)** Confirm with the code from the app, and save the ten recovery codes
+- [ ] **(you)** Sign out and in: the code is asked for, and a wrong one says **Code not
       recognized** without throwing you back to the sign-in screen
-- [ ] Sign out and in again with **Remember this device for 30 days** checked,
+- [ ] **(you)** Sign out and in again with **Remember this device for 30 days** checked,
       then once more — no code is asked for
-- [ ] Forget the device from your profile, and confirm the code is asked for
+- [ ] **(you)** Forget the device from your profile, and confirm the code is asked for
       again
-- [ ] Sign in with a **recovery code** once, and confirm it is refused the
+- [ ] **(you)** Sign in with a **recovery code** once, and confirm it is refused the
       second time
 
 **Profile pictures** — the upload path runs entirely in the browser before it
 reaches the server, so nothing in the suites can see it:
 
-- [ ] Your profile → add a PNG or JPEG. It replaces your initials in the
+- [ ] **(you)** Your profile → add a PNG or JPEG. It replaces your initials in the
       corner at once
-- [ ] **Use a photo straight off a phone**, several megabytes and several
+- [ ] **(you)** **Use a photo straight off a phone**, several megabytes and several
       thousand pixels. It should be accepted, not refused: the browser
       downscales before uploading. A refusal here means the canvas path failed
       and the original was sent, which is the fallback working rather than the
       feature working
-- [ ] **A portrait photo taken on a phone must not appear on its side.** Canvas
+- [ ] **(you)** **A portrait photo taken on a phone must not appear on its side.** Canvas
       ignores the EXIF orientation tag that an `<img>` honors, so this is the
       one check that catches it
-- [ ] **Frame it:** drag the picture, move the size slider, and confirm what
+- [ ] **(you)** **Frame it:** drag the picture, move the size slider, and confirm what
       lands in the corner is what was inside the circle. The arithmetic is
       covered by `t_avatarcrop.js`; whether the dimmed ring is legible over a
       pale photo, and whether dragging feels right, are only visible here
-- [ ] Use a **portrait** and a **landscape** photo. At the smallest size the
+- [ ] **(you)** Use a **portrait** and a **landscape** photo. At the smallest size the
       picture should exactly fill the circle with no gap at any edge — a gap
       would be stored as a transparent corner
-- [ ] Try a file that is not an image but is named `.png`. It is refused, and
+- [ ] **(Claude)** Try a file that is not an image but is named `.png`. It is refused, and
       the picture you already had is still there
-- [ ] Users and Contributors show the circle beside each name, and clicking a
+- [ ] **(Claude)** Users and Contributors show the circle beside each name, and clicking a
       real picture opens it larger. A contributor with no account shows
       initials, which is correct — the picture belongs to the account
-- [ ] Remove it, and confirm the initials come back
+- [ ] **(Claude)** Remove it, and confirm the initials come back
 
 **Password reset, if email is configured on this environment** — the only place
 a person exercises the emailed link, which no suite can do:
 
-- [ ] Sign out. **Forgot your password?** appears on the sign-in screen if
+- [ ] **(Claude)** Sign out. **Forgot your password?** appears on the sign-in screen if
   email is working, and is absent if it is not. Both are correct answers;
   which one you should see depends on the environment. If it is absent and you
   expected it, **Preferences → Email status** has a *Forgot-password link* row
   that names which of the three conditions is missing — the setting, a working
   transport, or the public address of the application — rather than leaving
   you to guess between them
-- [ ] Request a reset for a test account. **No email will arrive, and that is
+- [ ] **(you)** Request a reset for a test account. **No email will arrive, and that is
   correct** — while the sink is active the message is written to a file and
   nothing is sent. Waiting for an inbox here is waiting for something that
   cannot happen. Read the link out of the file instead:
@@ -727,35 +751,60 @@ a person exercises the emailed link, which no suite can do:
   address" would confirm the address exists. `docker compose exec app printenv
   | grep EMAIL_SINK` tells you which case you are in; the app log carries the
   real reason for a genuine failure.
-- [ ] The **Set a new password** screen appears — not the sign-in screen — and
+- [ ] **(you)** The **Set a new password** screen appears — not the sign-in screen — and
   the token disappears from the address bar at once
-- [ ] A new password is accepted, and the rules are stated on the screen before
+- [ ] **(you)** A new password is accepted, and the rules are stated on the screen before
   you type rather than after you are refused
-- [ ] Following the same link a second time is refused
-- [ ] Any other session for that account is signed out
+- [ ] **(you)** Following the same link a second time is refused
+- [ ] **(you)** Any other session for that account is signed out
 
 If the link opens the sign-in screen instead, the token is not being read.
 Nothing automated catches that: the server-side suite proves the link is built
 correctly and says nothing about the browser reading it.
 
+### Accessibility (added in 0.11.0)
+
+Three of these need no assistive technology and take a minute each. The fourth
+does, and is the only one that can find what the others cannot.
+
+- [ ] **(Claude)** **Tab from the very top of the page.** The first stop is
+  **Skip to main content**; activating it lands you in the content rather than
+  moving the viewport while focus stays behind.
+- [ ] **(Claude)** **Reach the sidebar, a record and a window from the keyboard**: Tab into
+  the navigation and press Enter; Tab to a record's name in a catalog and press
+  Enter, which should land you *inside* the details panel; open any window and
+  confirm **Tab cycles within it**, **Escape closes it**, and focus comes back
+  to the control you opened it from.
+- [ ] **(Claude)** **Narrow the window to about 600px.** The sidebar collapses behind a menu
+  button; nothing is cut off the right-hand edge — check the Add buttons,
+  Export and the account menu specifically, since those were the ones clipped.
+  **A browser window will not usually go below 500px**, which is wide enough
+  for this check; for the real 320px threshold the measurement has to be made
+  in a 320px iframe, which is in `ACCESSIBILITY.md` section 9.
+- [ ] **(you)** **One pass with VoiceOver** (Cmd+F5 on a Mac), against
+  `vpat/VOICEOVER-SCRIPT.md`. 30-40 minutes, and it is the only thing that
+  finds a defect of the shape 0.11.0 fixed: a sign-in error that began
+  speaking and was cut off by the press that triggered it. Nothing else in this
+  checklist, and nothing automated, can see that.
+
 Finally:
 
-- [ ] **Test whatever changed in this release specifically.** Ask Claude for a
+- [ ] **(Claude, then you)** **Test whatever changed in this release specifically.** Ask Claude for a
   list of what to exercise if you're unsure.
 
 ---
 
 ## Part 4 — Version number and release notes
 
-- [ ] **Decide the version number.** Semantic versioning, staying on `0.x` while
+- [ ] **(you)** **Decide the version number.** Semantic versioning, staying on `0.x` while
   in beta:
   - **MINOR** (`0.2.0` → `0.3.0`) — new features
   - **PATCH** (`0.2.0` → `0.2.1`) — bug fixes only
 
-- [ ] **Ask Claude** to bump `version.py` and draft the release notes into
+- [ ] **(Claude)** **Ask Claude** to bump `version.py` and draft the release notes into
   `SEED_RELEASES` in `app.py` **as a draft** (`is_published = 0`).
 
-- [ ] **Knowledge base review.** Claude should offer this without being asked;
+- [ ] **(Claude)** **Knowledge base review.** Claude should offer this without being asked;
   if it has not, ask. What you want is a short list: which existing help
   articles this release makes wrong or incomplete, and anything new in the
   release that has no article at all. "Nothing needs changing" is a valid
@@ -764,12 +813,12 @@ Finally:
   when they are already confused, which is why it is worth more care than the
   release notes it accompanies.
 
-- [ ] **Read the help article drafts before they ship.** Help articles live in
+- [ ] **(you)** **Read the help article drafts before they ship.** Help articles live in
   the code, not the database, so there is no draft state to fall back on —
   once the commit goes out, the article is what users read. This review is the
   only one there is.
 
-- [ ] **Adopter documentation review.** The other audience: `INSTALL.md`,
+- [ ] **(Claude)** **Adopter documentation review.** The other audience: `INSTALL.md`,
   `SECURITY.md`, `CONTRIBUTING.md`, `GETTING_STARTED.md`, `README.md` and
   `tools/tests/README.md` are what an adopting organization reads to decide
   whether to run this, how to run it, and how to work on it. Claude should
@@ -793,15 +842,15 @@ Finally:
   These are ordinary commits, not published like release notes, so the review
   has to happen **before** the commit.
 
-- [ ] **Read the draft notes and edit them.** They are written for users, not
+- [ ] **(you)** **Read the draft notes and edit them.** They are written for users, not
   developers. This is your review step and it is deliberate — publishing is
   what shows the notes to everyone.
 
-- [ ] **Approve the notes**, then ask Claude to set that release's
+- [ ] **(you)** **Approve the notes**, then ask Claude to set that release's
   `is_published` to `1` in `SEED_RELEASES`. It then goes live automatically
   when production starts up with the new code — no separate publishing step.
 
-- [ ] Restart and confirm the new version appears:
+- [ ] **(you)** Restart and confirm the new version appears:
 
   ```bash
   docker compose restart app
@@ -824,7 +873,7 @@ Finally:
 
 ## Part 5 — Deploy to production
 
-- [ ] **Back up the production database.** Do this every time a release contains
+- [ ] **(you)** **Back up the production database.** Do this every time a release contains
   a migration, and when in doubt assume it does.
 
   Render dashboard → your **PostgreSQL instance** → **Recovery** →
@@ -839,7 +888,7 @@ Finally:
   > goes wrong destroys exactly the hours since it ran. Take the export
   > immediately before deploying. See `backup/README.md`.
 
-- [ ] **Check production environment variables.** Render → your **web service**
+- [ ] **(you)** **Check production environment variables.** Render → your **web service**
   → **Environment**:
   - `DATABASE_URL` — present, pointing at the Internal Database URL
   - `BOOTSTRAP_SUPERADMIN_EMAIL` — present
@@ -849,7 +898,7 @@ Finally:
   > it resets that password on *every* deploy. It is not normally set, so
   > there is nothing to do here unless you set it yourself.
 
-- [ ] **Commit and push.** Claude writes the message to `COMMIT_MSG.txt` in the
+- [ ] **(you)** **Commit and push.** Claude writes the message to `COMMIT_MSG.txt` in the
   project folder; these three lines are the whole thing to paste.
 
   ```bash
@@ -878,7 +927,7 @@ Finally:
   `COMMIT_MSG.txt` are excluded by `.gitignore`. If `git status` shows any of
   them, stop and ask.
 
-- [ ] **Watch the deploy.** Render → web service → **Logs**. You are looking
+- [ ] **(you)** **Watch the deploy.** Render → web service → **Logs**. You are looking
   for, in order:
 
   ```
@@ -895,11 +944,11 @@ Finally:
 
 ## Part 6 — Verify production
 
-- [ ] **Confirm the new code is live:** open
+- [ ] **(you)** **Confirm the new code is live:** open
   `https://datalineagetracker.com/api/version` and check the version matches
   what you just released.
 
-- [ ] **Run the automated test against production:**
+- [ ] **(you)** **Run the automated test against production:**
 
   ```bash
   python3 selftest.py https://datalineagetracker.com --email <your email>
@@ -914,10 +963,10 @@ Finally:
   that route is the sort of thing that can be right locally and wrong in
   production routing.
 
-- [ ] **Repeat the smoke test** against production. Migrations and real
+- [ ] **(you)** **Repeat the smoke test** against production. Migrations and real
   PostgreSQL behave differently from local in ways tests don't always catch.
 
-- [ ] **Hard-refresh** the browser (**Cmd + Shift + R**) the first time. The app
+- [ ] **(you)** **Hard-refresh** the browser (**Cmd + Shift + R**) the first time. The app
   sends no-cache headers, but a copy cached before those headers existed can
   still linger.
 
@@ -928,16 +977,16 @@ Finally:
 If you set `is_published = 1` before deploying (Part 4), the notes are already
 live — this part is confirmation, not work.
 
-- [ ] In **production**, open **Release Notes** from the sidebar and check the
+- [ ] **(you)** In **production**, open **Release Notes** from the sidebar and check the
   new version is there, is **not** marked Draft, and reads correctly.
-- [ ] Sign out and back in to confirm the what's-new modal appears.
+- [ ] **(you)** Sign out and back in to confirm the what's-new modal appears.
 
 Publishing is what triggers that modal for every user at their next sign-in.
 Users who missed several releases see them all, oldest first.
 
 If you deliberately left the release as a draft, publish it here instead:
 
-- [ ] Find the new version, marked **Draft**, and click **Publish**.
+- [ ] **(you)** Find the new version, marked **Draft**, and click **Publish**.
 
   Don't edit a draft's wording in the app — drafts are re-seeded from the code
   at every startup, so the change would be lost. Change it in `SEED_RELEASES`
@@ -998,7 +1047,7 @@ everyone means to do and nobody does.
 
 ## Part 8 — After the release
 
-- [ ] **Check the CI run for the release commit is green** — the Actions tab on
+- [ ] **(you)** **Check the CI run for the release commit is green** — the Actions tab on
   GitHub, or the check mark beside the commit.
 
   CI runs the four static checks, a real Babel compile, a check that every
@@ -1013,7 +1062,7 @@ everyone means to do and nobody does.
   your Mac and nowhere else. If CI is red and your local run was green, the
   difference is usually one of those two.
 
-- [ ] **Tag the release and publish it on GitHub.** This is how adopting
+- [ ] **(you)** **Tag the release and publish it on GitHub.** This is how adopting
   agencies find out a release exists — they subscribe with
   **Watch → Custom → Releases**, so a release that is never tagged is a
   release nobody outside this repository hears about.
@@ -1047,9 +1096,9 @@ everyone means to do and nobody does.
   The commit message is usually the raw material for this — it already has
   that material in it.
 
-- [ ] Note anything that went wrong, and **ask Claude to update this checklist**
+- [ ] **(Claude)** Note anything that went wrong, and **ask Claude to update this checklist**
   so the next release doesn't repeat it.
-- [ ] Stop the local stack if you're done: `docker compose down`
+- [ ] **(you)** Stop the local stack if you're done: `docker compose down`
   *(use `docker compose down -v` only if you want to erase local data and
   start from seed).*
 
@@ -1060,14 +1109,14 @@ everyone means to do and nobody does.
 For a broken production feature where waiting isn't reasonable. Skips depth, not
 safety.
 
-- [ ] Confirm the problem is real in production, and capture the error —
+- [ ] **(you)** Confirm the problem is real in production, and capture the error —
   browser console, plus Render logs:
 
   ```
   Render → web service → Logs
   ```
 
-- [ ] Fix locally, then run the **minimum** checks:
+- [ ] **(you)** Fix locally, then run the **minimum** checks:
 
   ```bash
   python3 tools/check_jsx.py          # if the frontend changed
@@ -1075,17 +1124,17 @@ safety.
   python3 selftest.py --email <your email>
   ```
 
-- [ ] Click through **just the affected feature** plus sign-in.
+- [ ] **(Claude, then you)** Click through **just the affected feature** plus sign-in.
 
-- [ ] Bump the **PATCH** version (`0.2.0` → `0.2.1`). Ask Claude.
+- [ ] **(Claude)** Bump the **PATCH** version (`0.2.0` → `0.2.1`). Ask Claude.
 
-- [ ] **Back up the database anyway** if the fix touches a migration. Skipping
+- [ ] **(you)** **Back up the database anyway** if the fix touches a migration. Skipping
   this is the one shortcut that can't be undone.
 
-- [ ] Commit, push, verify `/api/version`, and test the fixed feature in
+- [ ] **(you)** Commit, push, verify `/api/version`, and test the fixed feature in
   production.
 
-- [ ] Write the release notes **afterwards** rather than before, and publish
+- [ ] **(Claude)** Write the release notes **afterwards** rather than before, and publish
   when convenient.
 
 ---

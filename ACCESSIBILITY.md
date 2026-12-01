@@ -1,8 +1,17 @@
 # Accessibility Report — Data Lineage Tracker
 
-Covers the color palette introduced in v0.2.1, the screen reader support added
-alongside it, and the scenario view added in v0.3.0. Measured against
-**WCAG 2.1 Level AA**.
+Measured against **WCAG 2.1 Level AA**. Current as of **v0.11.0**
+(December 2026).
+
+**This file is the measurement record.** The formal conformance statement is
+the VPAT, and the evidence behind it — every finding, how it was measured, and
+what was wrong with the first attempt — is in `vpat/FINDINGS.md`, with the
+remediation plan in `vpat/ROADMAP.md`. Where the two overlap, those files are
+the longer story and this one is the numbers.
+
+**0.11.0 is the release that closed the keyboard and screen reader gaps** this
+report had listed as outstanding since v0.2.1. Sections 0 through 2 are
+unchanged contrast work carried forward; sections 3 onward were rewritten.
 
 ---
 
@@ -130,11 +139,6 @@ through, matching systems and flows — patterns, not colors. The status is in
 the circle's hover card as words, and the whole task list is available as a
 table in the Tasks catalog, which is what a screen reader user will use.
 
-**Known gap:** the circle is a drag target with no keyboard equivalent, the
-same gap the system boxes and arrow handles already have. Positions are
-layout-only, so nothing is unreachable — a task is fully readable and editable
-from the Tasks catalog and its flyout — but repositioning one needs a mouse.
-
 ---
 
 ## 1c. Task status colors (v0.7.1, extended in 0.8.0)
@@ -249,43 +253,156 @@ Two things address this:
 If stronger visual separation is ever wanted, the options are different shapes
 per type, or a pattern fill — both larger changes than color alone.
 
-## 3. Screen reader support
+---
 
-Added in this release:
+## 3. Keyboard operability
 
-| Area | What was done |
+**Every function of the application can be reached and operated from the
+keyboard**, with one exception named in section 6: dragging things around the
+diagram, which is layout rather than data.
+
+| Area | State |
 |---|---|
-| **Dialogs** | Modals carry `role="dialog"` with `aria-modal`, and confirmations use `role="alertdialog"`. Each is labeled by its own heading via `aria-labelledby`. |
-| **Icon-only buttons** | Every `×` close button and the type-key information button have an `aria-label`; decorative icons are `aria-hidden`. |
-| **Forms** | Labels are tied to inputs with `htmlFor`/`id`. Fields failing validation set `aria-invalid` and point at their message with `aria-describedby`. |
-| **Validation summary** | The "please complete…" summary uses `role="alert"`, so it is announced as soon as it appears. |
-| **Status messages** | The notice banner is `role="status"` with `aria-live="polite"`, so saves and errors are read without stealing focus. |
-| **Sortable tables** | Headers expose `aria-sort` (`ascending`/`descending`/`none`), are keyboard focusable, and respond to Enter and Space. |
-| **Navigation** | The sidebar is a `<nav>` landmark with an accessible name. |
-| **The diagram** | The SVG is `role="img"` with a description of its contents, and points the user at the Systems and Data Flows tables, which carry the same information in a form a screen reader can navigate properly. |
-| **Version badge** | Exposed as a button, keyboard focusable, labeled "Version 0.2.1 — open release notes". |
+| Sidebar navigation | 17 real `<button>`s with `aria-current="page"` on the open one. Were `<div>`s until 0.11.0 — unreachable by keyboard at all. |
+| Opening a record from a catalog | The name cell is a `<button>`; the row keeps its click handler so the mouse behaves as before. |
+| Schema breadcrumb | A `<button>`, not a `<span>`. |
+| Sortable headers | Focusable, respond to Enter and Space, expose `aria-sort`. |
+| Dropdowns | `Combo` everywhere a list of records is chosen: arrow keys, Enter, Escape, type-to-filter. |
+| Dialogs | Focus moves in, is contained, Escape closes, focus returns. See section 5. |
+| Narrow viewports | The collapsed sidebar is a disclosure with `aria-expanded`; Escape and the scrim both close it. |
+| Skip link | First Tab stop on the page, jumps past the sidebar to `<main>`. |
 
-### Known gaps
+**A control is never disabled by the press that activated it.** `disabled`
+removes an element from the tab order, so a button that disables itself while
+saving drops focus on `<body>` — which a screen reader announces as a cursor
+jump, cutting off whatever it was about to read. Thirty-two buttons carry
+`aria-disabled` plus a guarded handler instead; three form controls still use
+`disabled`, named in section 6.
 
-Reported honestly rather than left for someone to discover:
+## 4. Structure, labels and announcements
 
-- **The diagram itself is not navigable by screen reader.** It is an image with
-  a summary. The equivalent information is fully available in the Systems, Data
-  Flows and Tasks tables, which is the standard approach for a complex
-  visualization, but it is not the same experience.
-- **A task's circle cannot be repositioned from the keyboard**, the same gap
-  the system boxes and the arrow handles already have. Nothing is unreachable
-  — position is layout only, and a task is fully readable and editable from the
-  Tasks catalog — but moving one needs a mouse.
-- **Focus is not trapped inside modals.** Tabbing can move behind an open
-  dialog. Closing with Escape is also not yet wired up.
-- **Focus is not moved to a dialog when it opens**, nor returned to the button
-  that opened it on close.
-- **No skip-to-content link** for keyboard users to bypass the sidebar.
-- **Contrast has not been verified for every small UI element** — the gray
-  secondary text on resources and disabled states were not individually
-  measured in this pass. Badges added since are measured as they are
-  introduced:
+| Area | State |
+|---|---|
+| Landmarks | `<nav>` with a name, `<main id="main-content">`, and the details flyout as a named `role="region"`. |
+| Headings | The product name is the `<h1>`; every screen's title is an `<h2>`; every dialog's header text is an `<h2>` carrying the id its dialog is named by. |
+| Form labels | Every control in the application has a programmatic name — `htmlFor` plus an id where there is visible text, `aria-label` where there is not. 40 controls were unnamed before 0.11.0, and 6 more carried a name that was *polluted* rather than missing (see below). |
+| The definition marker | The small **i** beside a field that has a definition is rendered **outside** its `<label>`, in a `.field-label-row`. Inside the label it joined the field's accessible name, so a defined field announced as "Description i". It is focusable, so `aria-hidden` was not available as a fix. |
+| Setting descriptions | The sentence under each Preferences setting is tied to its control with `aria-describedby`. |
+| Control groups | A caption over a group of controls is a `.group-label` with `role="group"` and `aria-labelledby`, not a `<label>` that names nothing. |
+| Validation | A summary with `role="alert"`; failing fields set `aria-invalid` and point at their message with `aria-describedby` in the Add windows. |
+| Errors on anonymous screens | Sign-in, forgot-password, reset and the two-factor challenge all announce their errors through `role="alert"`. |
+| Status messages | The notification banner is `role="status" aria-live="polite"`. One further polite `.sr-only` live region announces a sort result — "Sorted by Name, ascending" — which was silent before. |
+| Opening a record | Focus moves to the panel's heading, which is both the announcement and the orientation. Closing returns focus to the row that opened it. |
+| Icon-only buttons | Every `×`, the type-key information button and the navigation toggle carry an `aria-label`; decorative glyphs are `aria-hidden`. |
+| The diagram | `role="img"` with a description, pointing at the Systems, Data Flows and Tasks tables, which carry the same information in navigable form. |
+
+## 5. Dialogs
+
+All nineteen windows in the application share one behavior, provided by
+`useDialog`:
+
+- Focus moves to the **dialog container** on open, not to its first control —
+  which is the close button in every one of them. Focusing the container is
+  what makes a screen reader read the dialog's name and role before its
+  contents.
+- Focus is **contained**: Tab wraps at both ends rather than walking out into
+  the page behind.
+- **Escape closes**, unless something nested has already claimed the key — a
+  `Combo` with its list open keeps it, and a confirmation opened from inside a
+  window closes only itself.
+- Focus **returns to whatever opened it**, or to `<main>` where that element no
+  longer exists.
+- Each carries `role="dialog"` (or `role="alertdialog"` for confirmations),
+  `aria-modal="true"` and a name.
+
+**`inert` is not applied to the content behind a dialog**, which is a
+deliberate limit rather than an oversight: these dialogs render inside the
+application's own tree, so inerting the root would inert the dialog with it,
+and doing it properly means moving all nineteen into a portal.
+`aria-modal="true"` plus the focus containment above is what the criteria ask
+for.
+
+## 6. Reflow and zoom
+
+- **320 CSS px** (WCAG 1.4.10): no horizontal scrolling, and nothing clipped.
+  Measured in a 320px viewport: the document's scroll width equals its client
+  width, and no control is drawn outside a clipping container. Before 0.11.0
+  the content area reported a 630px scroll width against a 320px client width,
+  with seven controls — Add Flow, Add Task, Export, both zoom buttons and the
+  whole user menu — drawn outside an `overflow: hidden` container and therefore
+  **unreachable by any gesture at all**.
+- **200% and 400% zoom** (1.4.4): passes. The sidebar collapses to a toggle
+  below 700px, and the toolbar and counts bar wrap rather than truncating.
+- **Text-only resize** will not work: 145 rules use `px` font sizes. Page zoom
+  is what satisfies 1.4.4, and that is the common case, but a browser setting
+  that scales only text will not reach this application.
+- **Data tables and the diagram scroll in their own containers**, which 1.4.10
+  permits for two-dimensional content.
+
+## 7. Screen reader support
+
+**Tested with VoiceOver on Safari (macOS), 30 November 2026**, by the
+maintainer, against a written script (`vpat/VOICEOVER-SCRIPT.md`). That testing
+is what moved this section from "should work" to "does work", and it changed
+the plan: it found one defect nothing else could have, and cleared the one risk
+that would have meant a rebuild.
+
+| Test | Result |
+|---|---|
+| Dropdowns (`Combo`, which draws its list through a portal) | **Flawless** — named, announced as a combo box, options read while arrowing, selection confirmed. This was the single biggest risk in the evaluation. |
+| Landmarks, headings, skip link | Flawless |
+| The whole authentication flow, including two-factor | Flawless |
+| Error announcement on a failed sign-in | Announced, then **cut off** — see below |
+| Opening a record | Announced nothing (fixed in 0.11.0: focus now moves to the heading) |
+| Catalog table, `aria-sort` on headers | Read correctly; the **sort result** was silent (fixed) |
+| Unlabeled fields | VoiceOver guessed correctly from adjacent text — which lowered the severity and did not make it correct, since the name was genuinely absent from the accessibility tree. Fixed regardless. |
+
+**The cut-off error is the finding worth repeating**, because no other method
+would have produced it. Pressing Sign In with a wrong password read `"In-"`,
+then a sound, then silence. The cause was not the live region: it was that the
+button disabled itself on press, which dropped focus to `<body>`, and the focus
+change aborted the announcement the same press had triggered. The live region
+added for 4.1.3 is what made a long-standing defect audible.
+
+**Not tested:** NVDA and JAWS on Windows. Those do not guess from adjacent
+text the way VoiceOver does, which is part of why the labeling work was done
+properly rather than left at "it reads anyway".
+
+## 8. Known gaps
+
+Reported honestly rather than left for someone to discover.
+
+- **The diagram is not navigable by screen reader.** It is an image with a
+  summary. The equivalent information is fully available in the Systems, Data
+  Flows and Tasks tables — the standard approach for a complex visualization —
+  but it is not the same experience.
+- **Dragging on the diagram has no keyboard equivalent**: moving a system box,
+  adjusting where an arrow attaches or bends, and repositioning a task's
+  circle all need a mouse. Nothing is unreachable, because position is layout
+  only and every record is fully readable and editable from its catalog and
+  flyout, but the gesture itself is mouse-only.
+- **Three form controls still use `disabled` while a save is in flight** — the
+  field-hide checkbox in Preferences and the two scenario dropdowns — so each
+  briefly drops focus. They are controlled React inputs, where a guarded
+  change handler can leave the control showing a value the application does not
+  hold; that is a worse failure than the one it would fix, and none of the
+  three has a live region attached.
+- **`inert` is not applied behind dialogs** (section 5).
+- **Text-only resize is not supported** (section 6).
+- **No `prefers-reduced-motion` rules**, and two rules carry animations. Not
+  yet assessed against 2.3.1 or 2.2.2.
+- **Release notes render an `H2` inside an `H3`**, because the notes are
+  markdown using `##`. A minor 1.3.1 irregularity; the fix is a heading-level
+  offset when rendering.
+- **In the details flyout, a required field sets `aria-invalid` without
+  pointing at its message** with `aria-describedby`. The three Add windows do
+  this correctly.
+- **The task marks have not been checked at small zoom** by anyone but the
+  author (section 1c).
+- **No NVDA or JAWS testing** (section 7).
+- **`#bbb` is used twice at roughly 1.9:1** (section 0).
+- **Contrast is not verified for every small element.** Badges are measured as
+  they are introduced:
 
   | Badge | Colors | Ratio | AA small text (4.5:1) |
   |---|---|---|---|
@@ -300,20 +417,40 @@ Reported honestly rather than left for someone to discover:
   The account chip moved out of the navy sidebar into the white toolbar in
   0.6.0, so none of its colors are inherited any more and all four were
   measured rather than assumed.
-- **No testing with an actual screen reader.** The markup follows established
-  patterns, but VoiceOver, NVDA, or JAWS have not been used against it. That
-  testing is what would turn "should work" into "does work."
 
-None of these block the release. If this needs to meet a formal accessibility
-standard — likely if it becomes an official state system — the focus management
-and a real screen reader pass are the next things to do.
-
-## 4. How these numbers were produced
+## 9. How these numbers were produced
 
 Contrast ratios use the WCAG 2.1 relative luminance formula, computed directly
 from the hex values in `TYPE_PALETTE` (`app.py`). Color-blindness figures use
 standard linear transformation matrices for each type of dichromacy. The
-canvas background is `#f5f8fb`.
+canvas background is `#f5f8fb`. Anyone can re-run these; the calculation is a
+dozen lines and depends on nothing beyond the palette values themselves.
 
-Anyone can re-run these; the calculation is a dozen lines and depends on nothing
-beyond the palette values themselves.
+**The structural and keyboard findings were measured in a running browser, not
+read out of the source**, and that distinction earned itself three times during
+this evaluation. Reading a window of source around each dialog produced the
+wrong count of unnamed dialogs twice, because `aria-label="Close"` on a nested
+button reads as the dialog's own name. The method that works is to open the
+thing and compute the accessible name — walk `aria-labelledby`, `aria-label`,
+`label[for]`, a wrapping `<label>`, then `title`, and report what is left.
+
+**And the computed name has to be judged, not merely obtained.** The sweep that
+produced the figure of 40 reported every control whose name came back empty,
+which is not the same question as whether the name is right. Six controls in
+the three Add windows had a name that was populated and wrong — "Description i",
+because the definition marker sat inside the `<label>` — and a sweep looking for
+`(none)` cannot see that. Read the names, do not just count the blanks.
+
+Three measurement notes for whoever repeats this:
+
+- **Chrome will not make its own window narrower than 500px**, which is why
+  reflow went unmeasured for a session. Measure in an **iframe** sized to
+  320px: it gets its own viewport, so media queries evaluate at its real width.
+- **`.focus()` failing is completely silent** — no exception, no console line.
+  Any claim that focus moved has to be checked by reading
+  `document.activeElement` afterwards, which is how two separate focus bugs in
+  this release were found after they had been declared fixed.
+- **Some defects appear only where data exists.** The definition marker is
+  rendered only for a field that has a definition, so which controls carried a
+  polluted name depended on what that installation had defined. A sweep run
+  against a fresh database would have found none of them and reported clean.

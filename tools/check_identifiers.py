@@ -25,6 +25,9 @@ syntax and so cannot be confused by prose:
 1. Every `setSomething(...)` call has a matching declaration — normally the
    second half of a `const [something, setSomething] = useState(...)`.
 2. Every `onClick={handler}` and friends names something declared.
+2c. Every name `offWhen` is handed — the flag and the handler — is declared.
+   Spreading props moved them into argument position, out of rule 2 and out
+   of rule 4, which reads only the name in front of a parenthesis.
 2b. Every bare `something(` call names something declared. `endpointsOf` was
    invented in 0.6.1 and called from a drag handler; it compiled, and would
    have thrown the first time anyone dragged a bend.
@@ -241,7 +244,31 @@ def main():
         line = clean[:m.start()].count("\n") + offset
         problems.append((line, name, "used as an event handler but never declared"))
 
-    # Rule 4 — every bare function call names something declared. `endpointsOf`
+    # Rule 2c — the same thing for `offWhen`, which is where most handlers now
+    # live. Spreading `{...offWhen(busy, save)}` moved two names that rule 2
+    # used to read — the flag and the handler — into argument position, where
+    # neither it nor rule 4 can see them: rule 4 only reads the name in front
+    # of a parenthesis, which here is `offWhen` itself. Without this, 32 of the
+    # file's handlers lost their only check the moment they were converted.
+    #
+    # The lookbehind the other rules use — `(?<![.\w$])`, which skips a method
+    # call on an object — cannot be used here, because every call site reads
+    # `{...offWhen(`: the character in front of the name is the last dot of the
+    # spread. Written that way the rule matched exactly one thing, the
+    # definition, and reported OK on a deliberately broken call. So this
+    # excludes only a preceding word character, which is safe because the name
+    # is this file's own and nothing has a method of that name.
+    for m in re.finditer(
+            r"(?<![\w$])offWhen\(\s*([A-Za-z_$][\w$]*)\s*,\s*"
+            r"([A-Za-z_$][\w$]*)\s*\)", clean):
+        line = clean[:m.start()].count("\n") + offset
+        for name in m.groups():
+            if name in declared or name in GLOBAL_FUNCS:
+                continue
+            problems.append((line, name,
+                             "passed to offWhen but never declared"))
+
+    # Rule 4— every bare function call names something declared. `endpointsOf`
     # was invented out of thin air in 0.6.1 and called from a drag handler: it
     # compiled, and would have thrown the first time someone dragged a bend.
     # Rules 1 and 2 did not see it, because it is neither a setter nor an

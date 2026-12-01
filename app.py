@@ -2218,6 +2218,44 @@ SEED_RELEASES = [
 * Turning your own second factor off asks for your password again.
 * An administrator can clear somebody's second factor, if needed.
 """),
+    # DRAFT (is_published = 0) until Ben has reviewed the wording. A draft is
+    # owned by the code and re-seeded on every start, so edit it here rather
+    # than in the app.
+    ("0.11.0", "Keyboard and screen reader support", None, 1, 2200, """\
+## Fixes
+
+* At narrow window widths the Add buttons, Export and the account menu were cut
+  off the right-hand edge with no way to reach them. The bars across the top
+  now wrap instead.
+* An error on the sign-in screen is now read out in full by a screen reader
+  rather than being cut short.
+
+## Keyboard
+
+* The sidebar, the record names in every catalog, and the schema breadcrumb can
+  all now be reached and used from the keyboard.
+* Press Tab at the top of the page for a **Skip to main content** link.
+* Every window closes on **Escape** and returns you to the control you opened it
+  from, and Tab stays inside it while it is open.
+* Opening a record moves you into the details panel, so the next Tab is inside
+  the record rather than back at the top of the page.
+
+## Screen readers
+
+* Every setting in Preferences, every Audit Log filter, and every field in the
+  Add User and Add Release windows now has a label that is read out.
+* Sorting a column says what it sorted by and in which direction, so the
+  reordering is not silent.
+* A field that has a definition is read out by its own name — the small
+  information marker beside it is no longer read as part of it.
+* Each window announces its own name when it opens.
+
+## Narrow screens
+
+* Below about 700 pixels wide the sidebar collapses behind a menu button and
+  the content takes the full width \u2014 useful on a tablet held in portrait, or
+  beside another window.
+"""),
 ]
 
 
@@ -3692,7 +3730,7 @@ if HAS_TORNADO:
             return f"Unknown task type '{ttype}'."
         return None
 
-    def check_task_dates(start, end, what="task"):
+    def check_task_dates(start, end, what="A task"):
         """Complain if an end date precedes its start date, else None.
 
         One function because a task and each of its subtasks ask the same
@@ -3709,9 +3747,14 @@ if HAS_TORNADO:
         carry `min`/`max` so the picker will not offer an impossible date, but
         that is a convenience — it can be typed past, it does nothing about a
         row that predates this rule, and it is not a boundary. This is.
+
+        `what` carries its own article, because the subject is not always one
+        a bare "A" fits: "A task" reads correctly and "A subtask 2" does not.
+        Prepending the article here would make the grammar of every future
+        subject this function's problem.
         """
         if start and end and end < start:
-            return (f"A {what}'s expected end date cannot be before its "
+            return (f"{what}'s expected end date cannot be before its "
                     f"expected start date ({start} to {end}).")
         return None
 
@@ -3729,7 +3772,7 @@ if HAS_TORNADO:
                 continue
             complaint = check_task_dates(step.get("expected_start"),
                                          step.get("expected_end"),
-                                         what=f"subtask {i + 1}")
+                                         what=f"Subtask {i + 1}")
             if complaint:
                 return complaint
         return None
