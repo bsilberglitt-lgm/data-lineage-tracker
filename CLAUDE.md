@@ -2000,6 +2000,40 @@ an impossible date. That is a convenience and explicitly not the boundary: it
 can be typed past, and it says nothing about a row that predates the rule.
 `EditField` and `ModalField` both take the pair now.
 
+#### A test that pins the casing of a sentence turns a wording fix into a failure
+
+0.11.0 changed the subtask refusal from "**A** subtask 2's expected end date
+…" to "**Subtask** 2's …", because the first is not English. `t_tasks.py`
+asserted `"subtask 2" in str(bad)` — case-sensitively — so the message got
+better and the suite went red, in CI, on the release commit.
+
+The check's *intent* was that the refusal names **which** subtask rather than
+saying "a subtask somewhere". Capitalization is not part of that fact, and it
+became load-bearing only because the subject moved to the start of the
+sentence. It compares `.lower()` now.
+
+Two things worth carrying:
+
+- **Assert the fact, not the presentation.** A substring check over a
+  user-facing string silently pins every incidental property of that string —
+  casing, articles, punctuation — so the next person improving the wording
+  gets a failure that points at the feature rather than at the test. This is
+  the `t_tasksignal.js` problem in a smaller form; that suite reads its labels
+  out of the source for the same reason.
+- **The check still has to be able to fail.** Lower-casing a substring test is
+  one keystroke from deleting it, so it was checked both ways before being
+  believed: the real message passes, and a vague "a subtask has its dates
+  reversed" still fails. One success proves nothing about a check — the same
+  rule the `offWhen` lookbehind earned.
+
+And the shape of the discovery is now familiar enough to name: **CI found it,
+and nothing local could.** The four static checks do not run the suites, the
+smoke test exercises the app rather than the test files, and the wording edit
+and the suite that depended on it live in different directories. That is the
+third time a check running on a machine nobody configured has caught what the
+checklist could not — after the un-pinned Babel preset and the
+configured-by-hand mail assumption.
+
 ### A task's window comes from its subtasks, and is not stored
 
 Ben: entering dates on subtasks and then finding the task itself blank is

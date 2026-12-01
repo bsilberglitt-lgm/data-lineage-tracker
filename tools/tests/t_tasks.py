@@ -1091,7 +1091,14 @@ st, bad = rq(boss, "PUT", f"/api/tasks/{DATED}",
                         {"description": "backwards", "expected_start": "2026-11-09",
                          "expected_end": "2026-11-03"}]})
 ck("a subtask with its dates reversed is refused", st == 400, str(st))
-ck("and the message says which subtask", "subtask 2" in str(bad), str(bad)[:140])
+# Case-insensitively, on purpose. What this check is for is that the refusal
+# NAMES the offending subtask rather than saying "a subtask somewhere" — and
+# the subject now starts the sentence, so it is capitalized. Pinning the lower-
+# case form made a wording fix look like a behavior regression: 0.11.0 changed
+# "A subtask 2's ..." to "Subtask 2's ..." and this line went red in CI while
+# the message it was checking had got *better*. Assert the fact, not the casing.
+ck("and the message says which subtask",
+   "subtask 2" in str(bad).lower(), str(bad)[:140])
 # Subtasks are replaced wholesale, so the check has to run before the DELETE.
 # If it did not, this refused save would already have destroyed the old list.
 st, row = rq(boss, "GET", f"/api/tasks/{DATED}")
