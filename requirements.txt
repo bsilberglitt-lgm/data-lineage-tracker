@@ -23,7 +23,7 @@
 
 tornado==6.6.1
 psycopg[binary]==3.3.9
-psycopg-pool==3.3.3
+psycopg-pool==3.3.4
 alembic==1.20.1
 SQLAlchemy==2.1.9
 
