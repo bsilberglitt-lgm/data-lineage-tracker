@@ -22,7 +22,7 @@
 # what states the intent. Do not list the binary wheel separately.
 
 tornado==6.6.1
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 psycopg-pool==3.3.3
 alembic==1.20.1
 SQLAlchemy==2.1.9
