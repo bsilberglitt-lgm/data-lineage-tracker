@@ -588,6 +588,31 @@ the preference is safe to get wrong — the alternative is a mis-click that need
 a restore. Required fields are refused on write *and* filtered on read, because
 a row could predate a field becoming required.
 
+**And the scope has to be in the label, not only in the hint.** The checkbox
+read "Do not use this field", with "Applies only to this record type" in the
+caption underneath. Ben switched it off for System in 0.12.0, found the field
+still drawn on a data flow, and reasonably reported that as a bug. The
+behavior was right and the caption was accurate; what failed is that **a
+sentence under a control is not where somebody learns what the control they
+just read does** — it is read after the decision, if at all. It now says
+"Do not use this field on System records", and the hint carries the other
+half, naming the record types that keep it, built from `shared_with` so the
+list cannot go stale. The optional checkbox gained the `aria-describedby`
+only the required one had, since that hint is now the one place the
+non-global scope is stated.
+
+Ben's instinct was that one check should hide the field everywhere, and the
+reason not to do that is unchanged: twelve of the 93 fields are on more than
+one record type, and a department can genuinely track classification on data
+elements and not on systems. The option worth revisiting is not making it
+global but giving hiding the **opt-in shared scope definitions already have**
+— "Use one definition everywhere this field appears" sits a few lines below,
+and the asymmetry between the two is what made the per-type behavior read as
+a mistake. That needs a migration for the `"*"` scope and has to skip the
+record types where the field is required (`name` and `managed_by` are
+required on some and optional on others), so it was deliberately not done as
+part of a wording fix.
+
 Note the asymmetry in how the two are looked up: **definitions are keyed on
 every label**, because 81 call sites pass nothing else; **hiding is keyed on
 the column**, with a label-to-column map sent alongside for the older
@@ -2466,6 +2491,42 @@ The browser reads the token **once on mount** and immediately clears the query
 string with `history.replaceState`, because a token in a URL otherwise lands
 in browser history. It stays in React state for the one request that spends it.
 
+#### The harness copied the suites by prefix, so none of them could import
+
+`harness_setup.py` collected the focused suites with `tests.glob("t_*.py")`,
+which does not match **`_client.py`** — the shared sign-in helper eleven
+suites import. So every one of those died here at import with
+`ModuleNotFoundError: No module named '_client'`, and had done since the
+conversion that introduced the helper.
+
+**Nothing reported it**, because the suites pass against a real server: the
+only way to see it was to run one in the harness, which is the thing the
+harness exists for and the thing nobody had done since. It was found at
+0.12.0 by trying to run `t_focuscat.py` here rather than waiting for Ben to
+run it against Docker.
+
+The glob is `*.py` now. The general shape is the hand-kept list in a
+different costume: **selecting files by prefix excludes the helpers those
+files need**, and a naming convention is not a dependency list.
+
+#### A field sweep blames every field except the one that broke it
+
+`t_052.py` sends a system's whole payload with a marker in every text field
+and checks each one comes back. `SKIP` names the fields that are refused or
+coerced rather than stored as typed — controlled lists, foreign keys,
+booleans.
+
+`focus_categories` had to join it at 0.12.0, and the failure is worth
+recording for its shape rather than its cause. A marker is not a known
+category, so the PUT was refused with a 400 — and the suite then reported
+**sixteen** free-text fields "not stored", none of which had anything wrong
+with them, because the request carrying all of them had never been accepted.
+The one field responsible was the only one not in that list.
+
+So: **when a sweep reports most of a set failing, suspect the write rather
+than the set.** The preceding check — "a system accepts every field it is
+sent" — is what actually said so, and it is one line above.
+
 #### `APP_FILES` in `harness_setup.py` is hand-kept
 
 `mailer.py` was not in it, so the harness server exited on
@@ -2967,11 +3028,33 @@ bytes.
 #### Python processes `\uXXXX` even inside a raw string
 
 A raw string does not protect a unicode escape: typing `r"` then a
-backslash, `u2014`, `"` gives you one em dash, not six characters.
-`help_articles.py` stores its dashes as backslash-`u2014` escapes in the
-source, so a script editing that file has to **double the backslash** to
-match them; the `r` prefix does not help, which cost two failed edits
-before it was measured rather than assumed.
+backslash, `u2014`, `"` gives you one em dash, not six characters. Some of
+`help_articles.py`'s dashes are written as backslash-`u2014` escapes in the
+source, so a script editing one of those has to **double the backslash** to
+match it; the `r` prefix does not help, which cost two failed edits before it
+was measured rather than assumed.
+
+**And the file mixes both forms, which this note used to deny.** It said the
+file stores its dashes as escapes, full stop. Measured at 0.12.0: **90
+literal em dashes and 6 literal arrows against 31 escapes**, and that was
+already true before the release. So the note described a minority of the file
+as if it were the rule — and it cost exactly the failure it was written to
+prevent, twice in one session: a doubled-backslash match failed on a literal
+dash, and the literal-dash retry failed on the next paragraph, which was an
+escape.
+
+So: **check the bytes at the spot you are editing** rather than trusting
+either this note or the last edit you made. `grep -n` the surrounding words
+and look at what comes back. The two forms are identical once Python has read
+the file, which is why nothing downstream notices and why the mixture
+survived this long. Normalizing the 31 escapes to literals would end it for
+good and is a reasonable thing to do in a quiet release; it was not done here
+because it touches text nobody was otherwise reviewing.
+
+The general shape is one this file keeps meeting from new directions: **a note
+that generalizes from part of a file is worse than no note**, because it is
+believed. Measure the claim before writing it down, including in a note about
+measuring claims.
 
 And this paragraph lost its own escapes the first time it was written,
 which is why it is now spelled out in words: the edit that recorded the
@@ -3403,6 +3486,244 @@ wrong twice before it was measured. Reading a four-line window of source around
 each overlay picks up `aria-label="Close"` from the **close button** and reads
 it as the dialog's name, and misses attributes on the next line. Third instance
 of the same error in this evaluation: **open the thing and compute the name.**
+
+### Category focus mode: a lens, not an edit
+
+Focusing a category lays the tagged systems and flows out as a left-to-right
+tree, fades everything else to 6%, and animates the boxes from where they
+really are to where the computed layout puts them. **Nothing is saved.**
+Leaving focus drops `focusPos` and `focusRoutes` and every box and bend goes
+back to however somebody had drawn it — which is why the bar says "Layout is
+read-only here" and Add System and Add Flow disappear while it is on. A box
+placed into a computed layout would be moved out from under whoever placed it.
+
+**A category is a row in `focus_category_link`, not a column** (migration
+0027; 0025 and 0026 were the prototype's text column and the category list).
+A comma-separated column had no referential integrity, made a rename a
+read-modify-write loop over every row, banned a comma in a category name, and
+answered "which systems are tagged X" with a `LIKE` scan that matches
+substrings. Three things follow:
+
+- **It is not in the row a scenario copy duplicates**, so `clone_into` and
+  `fork_for_write` each carry the links across explicitly, and `clone_into`
+  deletes them for a flow it then orphans. Nothing errors if one is missed —
+  the copy simply arrives untagged. `FOCUS_TABLES` names the two record types
+  in one place for that reason.
+- **A rename is three statements in order** — insert the new row, repoint the
+  links, delete the old — because the link holds the name as a foreign key.
+  Deliberately not `ON UPDATE CASCADE`: `gen_harness_schema.py` translates
+  `REFERENCES` and nothing else, so a cascade would exist in production and
+  not in the harness.
+- **An unknown category is refused with a 400 naming it**, checked before the
+  insert rather than rolled back after. And because categories are written
+  outside the field tuple (like a task's `dependency_ids`), a save that only
+  moves tags still has to mark a scenario record Modified — hence
+  `cats_changed`.
+
+**The focus bar appears in scenarios too** (Ben's call, December 2026). It was
+gated to Current Architecture while this was a prototype, on the grounds that
+scenario hide/unhide already answers "show me less" inside a plan. The two are
+not the same question: hiding is a stored, shared, audited statement about
+what the plan is *about*, and focus is a transient lens one viewer looks
+through. **Focus filters what is already visible; it never un-hides** — and
+that rule needs no code, which is the point. A hidden record is simply not in
+the list the diagram was given, unless the person turned on Show hidden, in
+which case they asked for it. Anything that made focus read `is_hidden`
+itself would be a second place deciding what the diagram shows.
+
+#### A derived set must be a subset of what is drawn
+
+Enabling it in scenarios exposed the bug that rule exists to prevent, and the
+shape is worth keeping. `protoFocusMembers` adds a tagged flow's endpoint
+systems to the member set — a store a tagged pipeline feeds is part of that
+pipeline whether or not anybody tagged it. It added them **without checking
+the systems were on the diagram.** Hiding a system does not hide the flows
+touching it, so with Show hidden off a visible tagged flow can name a system
+the browser never received.
+
+`protoFocusLayout` then filtered its edges against `sysIds` — the *caller's*
+membership set — while keying `layer`, `preds` and `succs` off the systems it
+actually had. One `succs[id].push(...)` on undefined, React unmounts the
+tree, white screen. **From unchecking a checkbox**, with the record it was
+about not even on screen.
+
+Both halves are fixed and both were needed: membership gates endpoints on
+what is present, and the layout filters edges on its own `idSet` so the two
+sets cannot disagree. A flow missing an endpoint is not a member either —
+the canvas has no two points to run it between, so counting it would have the
+bar say "3 flows carry graduation data" over a picture holding two.
+
+`tools/tests/t_focuslayout.js` covers all of it, and **each fix was reverted
+on its own to prove the suite fails** — four checks for the membership half,
+six for the layout half. It also greps both call sites, because once either
+fix is in place the other's absence is invisible from the return value.
+
+#### Three things that were agreeing by coincidence
+
+- **The fade value is `FOCUS_DIM_OPACITY`, and faded records carry
+  `.focus-dim`.** The export strips them so a file does not carry a ghost of
+  the whole architecture behind one pipeline — and it used to find them by
+  reading the attribute back, `opacity === '0.06'`. So the export and the
+  fade agreed only while nobody touched the number, and changing it would
+  have left every faded record in the exported file with nothing reporting
+  it. The constant says the value once; the class says which records have
+  it. The suite checks all three render sites use the constant and carry the
+  class, and that the string is gone.
+- **The legend clearance is measured, with the constant as a FLOOR.** The
+  legend is absolutely positioned over the canvas, so the fit has to leave
+  room for it or it sits on the first column. `LEGEND_MIN_PX` was a
+  hand-measured guess with nothing checking it. It is now
+  `max(constant, measured)`, and the asymmetry is the whole point: the
+  legend gains a row when the task key appears and that toggle flips *after*
+  the fit runs, so a measurement can be of a narrower legend than the one
+  that lands — but over-clearance only shifts the diagram slightly right of
+  center, while under-clearance puts the legend on a box. An earlier attempt
+  measured and re-measured to converge and never settled, because its own
+  `setZoom` changed what the next measurement meant. One read, floored.
+  Nothing in this project can check the number — the width comes from the
+  legend's text and there is no browser in the sandbox — so this one is
+  verified by looking at the page, per the CSS rule above.
+- **A cycle is reported rather than laid out silently.** Longest-path
+  layering never settles on a loop, so the pass is bounded by the node count
+  and `protoFocusLayout` returns `cyclic` when it ran out rather than
+  finished. A circular lineage is real — a store that writes back upstream of
+  itself — and no left-to-right order can be honest about it, so the boxes
+  land where the last pass left them and the bar says the order is
+  approximate. Leaving that silent was the worst of the options available:
+  the picture asserts an order it cannot support. The suite checks the flag
+  can be false as well as true, because a flag that is always set says
+  nothing.
+
+#### Focus Categories is a cataloged field, with no column behind it
+
+It can be given a definition and hidden per record type, like any other field,
+and **that is true despite `focus_categories` not existing as a column** — the
+tags have been rows in `focus_category_link` since 0027. What the catalog
+actually keys on is the name in the API payload, and that key is just as real
+as a column: `DetailPanel.saveEdit` sends it, both handlers read it, and
+hiding and definitions have a single name to resolve against. So the test is
+not "is there a column" but "is there one name the payload, the catalog and
+the UI all agree on".
+
+The pair of rules this sits between is worth keeping in view. A task's
+subtasks, assignments and parent are **not** cataloged, and `t_tasks.py`
+asserts their absence: the parent is two columns answered by one choice and the
+other two are lists, so none of them has that single name. Focus categories
+*are* a list, and they still qualify, because the list travels under one key.
+
+Three things this needed:
+
+- **`CategoryChips` had to become a real field component.** It was taking a
+  `labelledBy` and drawing chips, with the caption hand-written at both call
+  sites — so the generator could not see it, which is the silent short catalog
+  that `unscanned_field_groups` exists to prevent, arriving by a route that
+  check does not cover. It takes `label` and `col` now, calls
+  `useFieldHidden`, draws its own label with `FieldInfo`, and owns the
+  `role="group"` and the `useId` the caption needs.
+- **`CategoryChipsRead` exists for the read view**, rather than a seventh
+  hand-written `field-row`. A hand-written read row draws no `FieldInfo`, so a
+  definition written for the field appears in the edit view and not in the
+  read view — the defect under *Not yet built* that already affects six rows
+  on a system. Adding a seventh was not an option worth taking.
+- **Every hook sits above the `if (hidden) return null`**, including the two
+  refs and the focus effect that moves focus after a chip is removed. A hook
+  below an early return changes the hook count on the render where the field
+  becomes hidden, which is a blank page — the `NotificationsModal` lesson in a
+  new component.
+
+#### Two accessibility defects, both of which this file already had a rule for
+
+Found by measuring, and each is a rule from further up arriving in a new
+place. `ACCESSIBILITY.md` §1d carries the contrast numbers.
+
+- **The focus note was a live region that announced nothing.** It carried
+  `role="status" aria-live="polite"` and renders only once a category is
+  chosen, so the region came into existence *together with* its first
+  message — exactly what the `LiveRegion` write-up says cannot work.
+  Measured rather than reasoned: with "All data" selected,
+  `document.querySelector('.focus-note')` was null. It is plain text now and
+  the announcement goes through the app's one permanent region via
+  `announce()`. The sentence is computed once as `focusNote` and used by
+  both, so what a screen reader hears and what is on screen cannot drift —
+  the `useSort.toggle` reasoning in a second place. It also announces on
+  **clearing**, which a region tied to `focusCategory` could never do, since
+  it stops existing at that moment. Verified with a MutationObserver:
+  `"Laying out…"` → `""` → the settled count; then `""` → `"Showing all
+  data."`
+- **The caption over the chip group named nothing.** Every control in it
+  already had a correct name of its own — "Remove Graduation", "Add a focus
+  category" — so a sweep for *unnamed* controls found nothing. What was
+  missing was the name of the **set**: tabbing in announced "Remove
+  Graduation, button" with nothing saying these were categories. `.cat-pick`
+  is `role="group"` with `aria-labelledby` pointing at the visible caption
+  rather than an `aria-label` of its own, so the two cannot come to say
+  different things — and the id is passed in as `labelledBy` because the
+  caption is drawn by the edit view and the two call sites need different
+  ids. This is the export dialog's Format radios again: **a caption that
+  merely sits beside a group of controls names none of them.**
+
+- **Four pairs of buttons all named "Edit" and "Remove".** Found by probing
+  the Preferences editor, and it is the one defect here that was *not*
+  introduced by this feature: `FocusCategoriesEditor` is a near-copy of
+  `TaskTypesEditor`, so it copied the fault, and `SystemTypesEditor` has it
+  too. A row's own text says which category it is, and a sighted person
+  reads the two together — but **a button's accessible name has to stand on
+  its own**, and tabbing through announced "Edit, button. Remove, button.
+  Edit, button…" with nothing distinguishing them. All three editors now
+  carry `aria-label={\`Remove focus category ${name}\`}` and the matching
+  Edit, which is what the chips had been doing correctly all along.
+
+  Worth noting what this was *not*: the probe reported every one of those
+  buttons as `button[submit]`, which looks alarming and is nothing — a
+  `<button>` with no `type` defaults to submit, and Preferences has no
+  `<form>` for one to submit to. Checked rather than assumed, and then left
+  alone.
+
+- **Removing a chip dropped focus to `<body>`** — the `offWhen` defect from a
+  **fourth** direction. The other three are `disabled={busy}`, pressing Edit
+  (which replaces itself with Save and Cancel) and the nav drawer; this one
+  is a button that *unmounts itself*, so `aria-disabled` has nothing to say
+  — the control genuinely goes away. `CategoryChips` moves focus to the ×
+  that slid into the gap, the last one if the removed chip was last, or the
+  Add control once no chips remain. The index is held in a **ref** rather
+  than state so it causes no render of its own, and the move happens in an
+  effect keyed on the chip count, because reading the DOM during the click
+  finds the button that is about to leave.
+
+  **This one was fixed before it was measured**, which is a departure worth
+  naming: the pattern is recorded three times in this file and a button that
+  removes itself cannot not have it. It was then measured anyway, because
+  `.focus()` failing is silent — removing the first of four chips left focus
+  on `BUTTON "Remove Educator and staffing"` rather than on `<body>`.
+
+  That result is also a small lesson in reading one. The chips arrive
+  **alphabetically**, because `focus_links_for` orders by name — so the
+  second chip is "Educator and staffing", not "Graduation", and focus
+  landing there is the index-0 slot behaving correctly rather than an
+  off-by-one. A measurement checked against the order you assumed rather
+  than the order the API returns is how a correct result gets read as a bug.
+
+`vpat/probe-focus-categories.js` is the probe, kept as a file rather than
+pasted from memory each time. **Reading the source is not an acceptable
+substitute** — three wrong counts in this project have come from it.
+
+**And a probe can fail in the same direction as the sweep it replaces.** The
+first version of this one guessed `section, .pref-section, .card` for the
+Preferences container, matched nothing, and printed "(not on screen)" on a
+screen where the editor was plainly visible — which reads exactly like a
+surface with no controls on it. The editor renders `.pref-group`. So a
+selector that matches nothing is indistinguishable from a clean result, and
+the probe now says which container it looked for: **an empty result has to be
+told apart from a result of empty.**
+
+The revert copy, `static/index.html.prototype-backup`, is **in `.gitignore`
+rather than deleted**. It is still wanted on disk until the feature has had
+some use, and a release here is committed with `git add -A`, which would
+otherwise put a second copy of the whole frontend into the repository.
+
+Migrations 0025 and 0026 still describe themselves as a prototype in their
+docstrings. Left alone deliberately: a migration that has run is a record of
+a decision at a point in time, and 0027's docstring is the current account.
 
 ## Accessibility
 

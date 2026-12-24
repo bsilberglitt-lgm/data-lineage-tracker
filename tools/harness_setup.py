@@ -265,9 +265,18 @@ def main():
             shutil.copy(p, HARNESS / "tools" / tool)
 
     # The focused suites live in the repo so a sandbox reset cannot take them.
+    #
+    # `*.py` rather than `t_*.py`: that glob skipped `_client.py`, so every
+    # suite converted to the shared sign-in helper — eleven of them — died
+    # here with `ModuleNotFoundError: No module named '_client'` the moment it
+    # was imported. The harness had been unable to run any of them since that
+    # conversion, and nothing reported it: the suites pass on a real server, so
+    # the only symptom was an import error nobody saw unless they ran one here.
+    # A glob that selects by prefix excludes the helpers a suite needs, which
+    # is the hand-kept-list failure in a different costume.
     tests = PROJECT / "tools" / "tests"
     if tests.exists():
-        for p in tests.glob("t_*.py"):
+        for p in tests.glob("*.py"):
             shutil.copy(p, HARNESS / p.name)
 
     # 0001 first, because the hand-written 0002 block in PREAMBLE renames the

@@ -331,6 +331,40 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .content-area { flex: 1; display: flex; overflow: hidden; }
 .canvas-container { flex: 1; min-width: 0; position: relative; overflow: hidden; background: #f5f8fb; transition: all 0.25s ease; }
 .canvas-container svg { display: block; width: 100%; height: 100%; }
+
+/* Category focus mode. The fade is a CSS transition because
+   opacity is independent of position; the MOVE is interpolated in
+   JavaScript instead, so the boxes, the arrows between them and the task
+   circles on top all advance together. Transitioning the boxes alone
+   would leave the arrows snapping to their final shape on the first
+   frame, which reads as a bug rather than as motion. */
+.system-node, .flow-line, .task-node { transition: opacity 0.55s ease; }
+.focus-bar { display: flex; align-items: center; gap: 10px; padding: 7px 16px;
+  background: #eef4fb; border-bottom: 1px solid #cddcec; font-size: 13px; }
+.focus-bar .focus-label { font-weight: 700; color: #1B3A5C; }
+.focus-bar .focus-note { color: #4a5764; }
+.focus-bar .focus-spacer { flex: 1; }
+.focus-bar .focus-select { width: 230px; }
+/* The focus-category chips. */
+.cat-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cat-chip { display: inline-flex; align-items: center; gap: 5px;
+  background: #e8eef5; color: #1B3A5C; border: 1px solid #b7c9db;
+  border-radius: 12px; padding: 2px 4px 2px 10px; font-size: 12px; }
+.cat-chip-read { padding: 2px 10px; margin-right: 6px; }
+.cat-chip-x { border: 0; background: none; color: #1B3A5C; cursor: pointer;
+  font-size: 15px; line-height: 1; padding: 0 4px; border-radius: 10px; }
+.cat-chip-x:hover { background: #c9d9e8; }
+.cat-add { min-width: 170px; flex: 1 1 170px; }
+.focus-bar label.focus-tasks { margin-bottom: 0; font-size: 12.5px;
+  color: #1B3A5C; white-space: nowrap; }
+.focus-chip { border: 1px solid #9fb8d2; background: #fff; color: #1B3A5C;
+  border-radius: 13px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; }
+.focus-chip:hover { background: #dfeaf6; }
+.focus-chip[aria-pressed="true"] { background: #1B3A5C; border-color: #1B3A5C;
+  color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .system-node, .flow-line, .task-node { transition: none; }
+}
 .detail-panel { width: 480px; background: #fff; border-left: 1px solid #dde3ea; overflow-y: auto; overflow-x: hidden; flex-shrink: 0; transition: width 0.3s ease, border 0.3s ease; }
 .detail-panel.closed { width: 0; min-width: 0; border-left: none; overflow: hidden; padding: 0; }
 .panel-header { padding: 16px 20px; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 8px; }
@@ -485,9 +519,12 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #
 .combo-list { position: fixed; z-index: 300; margin: 0; padding: 4px 0;
   list-style: none; background: #fff; border: 1px solid #b7bfc7; border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0,0,0,0.18); max-height: 260px; overflow-y: auto;
-  font-size: 13px; font-family: inherit; }
-.combo-opt { padding: 5px 10px; cursor: pointer; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
+  font-size: 13px; font-family: inherit; width: max-content; }
+/* Wraps rather than ellipsising. The width above lets the popup grow for long
+   names; this is what happens when even that is not enough, and a name broken
+   over two lines is readable where a truncated one is a guess. */
+.combo-opt { padding: 5px 10px; cursor: pointer; white-space: normal;
+  overflow-wrap: anywhere; }
 /* One highlight, driven by the keyboard AND the mouse (mouseenter sets the
    same index), so there is never a second row that looks equally chosen.
    #1B3A5C on #e8eef5 measures 7.6:1. */
@@ -1179,7 +1216,8 @@ input.input-fixed, input.input-fixed:focus {
 // Uses the classic JSX runtime (React.createElement) — React is loaded globally
 // above. Do not switch to the automatic runtime: it emits `import` statements
 // that cannot run in this inline (non-module) script.
-const { useState, useEffect, useCallback, useRef, useContext, useMemo } = React;
+const { useState, useEffect, useCallback, useRef, useContext, useMemo,
+        useId } = React;
 
 // ===== Session-aware API client =====
 // The CSRF token is issued at login and must accompany every state-changing
@@ -1736,6 +1774,12 @@ function CollapsibleSection({ title, domainTag, children, defaultOpen }) {
 // and zoom are applied by a transform on the group that contains it all.
 
 const DIAGRAM_NODE_W = 200, DIAGRAM_NODE_H = 70;
+// How far a record outside the focused category fades. Low enough that the
+// category is unambiguous and the rest reads as context rather than as part
+// of the picture. Written once: three render sites apply it and the export
+// strips the records carrying it, and those two agreeing by coincidence is
+// how a faded diagram ends up inside an exported file.
+const FOCUS_DIM_OPACITY = 0.06;
 const ANCHOR_SIDES = ['top', 'right', 'bottom', 'left'];
 const ANCHORS_PER_SIDE = 3;
 
@@ -2724,8 +2768,228 @@ function closestOnPath(points, px, py) {
   return best;
 }
 
+/* ===================================================================
+   Category focus mode.
+
+   A category is a row in `focus_category` that a SuperAdmin maintains in
+   Preferences, and a record carries one through `focus_category_link`
+   (migration 0027). Nothing about a category is hardcoded here: these
+   functions take a category and the records on the diagram and work out
+   who is in it and where the boxes go. See CLAUDE.md, "Category focus
+   mode: a lens, not an edit", for the decisions behind them.
+
+   Membership is currently per system and per data flow. Deriving it from
+   tagged data *elements* — a flow is in the category when it carries a
+   tagged element — is the eventual shape, and the layout below already
+   survives that change: it takes a set of flow ids and knows nothing
+   about where the set came from.
+   =================================================================== */
+/* A record's categories arrive as a LIST, not a comma-separated string —
+   they live in `focus_category_link` (migration 0027), and the API sends
+   `focus_categories` as an array. This normalizes a missing or malformed
+   value to an empty array so every caller can map over the result. */
+const focusCatList = (value) => Array.isArray(value)
+  ? value.filter(Boolean) : [];
+
+/* Which systems and flows a category covers.
+
+   A flow is in it when it is tagged. A system is in it when it is tagged
+   OR when it is an endpoint of a tagged flow — because a store that a
+   tagged flow lands in is part of that pipeline whether or not anybody
+   remembered to tag it, and a picture that drops it would be wrong rather
+   than merely untidy. Tagging a system directly is what pulls in one that
+   no tagged flow touches yet. */
+function protoFocusMembers(cat, flows, systems) {
+  const key = cat ? cat.category_name : null;
+  const flowIds = new Set();
+  const sysIds = new Set();
+  if (!key) return { flowIds, sysIds };
+  /* Only systems that are actually on this diagram. Hiding a system in a
+     scenario does NOT hide the flows that touch it, so with "Show hidden
+     items" off a visible tagged flow can name a system that is not in
+     `systems` at all. Adding that id anyway put a member in the set with no
+     record behind it, and `protoFocusLayout` then read `succs[id]` for a key
+     it had never created and threw — a blank page, from unchecking a
+     checkbox. **The member set must be a subset of what is drawn.** */
+  const present = new Set((systems || []).map(s => s.system_id));
+  (systems || []).forEach(s => {
+    if (focusCatList(s.focus_categories).indexOf(key) >= 0) sysIds.add(s.system_id);
+  });
+  flows.forEach(f => {
+    if (focusCatList(f.focus_categories).indexOf(key) < 0) return;
+    // A flow missing an endpoint cannot be drawn at all — the canvas has no
+    // two points to run it between — so it is not a member either. Counting
+    // it would have the bar say "3 flows carry graduation data" over a
+    // picture holding two, which is the kind of confidently wrong sentence
+    // that costs somebody an afternoon looking for the third.
+    if (!present.has(f.source_system_id)
+        || !present.has(f.destination_system_id)) return;
+    flowIds.add(f.flow_id);
+    sysIds.add(f.source_system_id);
+    sysIds.add(f.destination_system_id);
+  });
+  return { flowIds, sysIds };
+}
+
+/* Left-to-right layering by longest path.
+
+   "Linear" is the goal and a chain is the only shape that really is one.
+   A category whose subgraph forks — one store feeding both a federal
+   submission and a warehouse — lays out as a tree, which is the honest
+   picture rather than a line that implies an order the data does not
+   have. Layer 0 is anything with no incoming edge inside the category.
+
+   A cycle has no longest path, so the walk is capped at the node count:
+   whatever is still unresolved lands in the last layer rather than
+   spinning. That is a prototype's answer; the real one draws the back
+   edge and says so. */
+function protoFocusLayout(sysIds, flowIds, systems, flows, nodeW, nodeH) {
+  const ids = systems.filter(s => sysIds.has(s.system_id)).map(s => s.system_id);
+  if (!ids.length) return { pos: {}, routes: {}, cyclic: false };
+  /* Edges are filtered against `idSet` — the systems this function is
+     actually laying out — and NOT against `sysIds`, which is the caller's
+     membership set. Those two can differ: an id can be a member without a
+     record behind it. Filtering on the caller's set let an edge through
+     whose endpoint had no entry in `layer`, `preds` or `succs`, and the
+     first `succs[id].push` threw on undefined. Keyed on the same list that
+     builds those maps, the two cannot disagree. */
+  const idSet = new Set(ids);
+  const edges = flows.filter(f => flowIds.has(f.flow_id)
+    && idSet.has(f.source_system_id) && idSet.has(f.destination_system_id)
+    && f.source_system_id !== f.destination_system_id);
+
+  /* Longest-path layering: a box sits one column right of everything that
+     feeds it. The pass repeats until nothing moves, which for a directed
+     acyclic graph is at most once per box.
+
+     **A cycle never settles**, so the loop is bounded and `cyclic` records
+     that it ran out rather than finished. A circular lineage is real — a
+     store that writes back to something upstream of it — and there is no
+     left-to-right order that can be honest about it, so the boxes land
+     wherever the last pass left them. That used to happen in silence, which
+     is the worst of the options: the picture asserts an order it cannot
+     support and nothing says so. The caller shows a line saying the order is
+     approximate. */
+  const layer = {};
+  ids.forEach(id => { layer[id] = 0; });
+  let cyclic = edges.length > 0;
+  for (let pass = 0; pass < ids.length; pass++) {
+    let moved = false;
+    edges.forEach(e => {
+      const want = layer[e.source_system_id] + 1;
+      if (layer[e.destination_system_id] < want) {
+        layer[e.destination_system_id] = want;
+        moved = true;
+      }
+    });
+    if (!moved) { cyclic = false; break; }
+  }
+
+  const byLayer = {};
+  ids.forEach(id => { (byLayer[layer[id]] = byLayer[layer[id]] || []).push(id); });
+  const layerKeys = Object.keys(byLayer).map(Number).sort((a, b) => a - b);
+  // Start from the order they already have on screen, so the tidy-up keeps
+  // whatever familiarity the old layout had before the sweeps improve it.
+  const yOf = {};
+  systems.forEach(s => { yOf[s.system_id] = s.y_pos; });
+  layerKeys.forEach(k => { byLayer[k].sort((a, b) => yOf[a] - yOf[b]); });
+
+  /* Crossing reduction — the median heuristic, swept both ways.
+
+     Each node is pulled toward the average row of the things it connects
+     to in the neighboring layer, and the layer is re-sorted on that. Four
+     sweeps is where it stops improving on graphs this size. It is the
+     standard answer and it is a heuristic: it reduces crossings, it does
+     not prove a minimum. On the graduation category it is what decides to
+     put the federal submission below the longitudinal store rather than
+     above it, which removes two crossings. */
+  const preds = {}, succs = {};
+  ids.forEach(id => { preds[id] = []; succs[id] = []; });
+  edges.forEach(e => {
+    succs[e.source_system_id].push(e.destination_system_id);
+    preds[e.destination_system_id].push(e.source_system_id);
+  });
+  const rowOf = () => {
+    const r = {};
+    layerKeys.forEach(k => byLayer[k].forEach((id, i) => { r[id] = i; }));
+    return r;
+  };
+  for (let sweep = 0; sweep < 4; sweep++) {
+    const back = sweep % 2 === 1;
+    const order = back ? layerKeys.slice().reverse() : layerKeys;
+    const rows = rowOf();
+    order.forEach(k => {
+      byLayer[k] = byLayer[k].slice().sort((a, b) => {
+        const wa = (back ? succs[a] : preds[a]).map(n => rows[n]);
+        const wb = (back ? succs[b] : preds[b]).map(n => rows[n]);
+        const ma = wa.length ? wa.reduce((x, y) => x + y, 0) / wa.length : rows[a];
+        const mb = wb.length ? wb.reduce((x, y) => x + y, 0) / wb.length : rows[b];
+        return ma - mb || rows[a] - rows[b];
+      });
+    });
+  }
+
+  const pos = {};
+  const gapX = nodeW + 140, gapY = nodeH + 56;
+  const tallest = Math.max(...layerKeys.map(k => byLayer[k].length));
+  // Laid out from zero. The caller shifts it right to clear the legend,
+  // because how much room the legend needs is measured in screen pixels and
+  // depends on the zoom, which is not known until this extent exists.
+  const x0 = 0, y0 = 160;
+  layerKeys.forEach(k => {
+    const col = byLayer[k];
+    const top = ((tallest - col.length) * gapY) / 2;
+    col.forEach((id, i) => {
+      pos[id] = { x: x0 + k * gapX, y: y0 + top + i * gapY };
+    });
+  });
+
+  /* Orthogonal routing, and the reason long edges go overhead.
+
+     An edge between neighboring columns can always be drawn as a dogleg in
+     the gutter between them: out of the right side, across the empty
+     corridor, into the left side. Nothing is in the gutter, so nothing is
+     crossed.
+
+     An edge that SKIPS a column has no such corridor — the straight line
+     passes through whatever occupies the columns in between, which is what
+     put arrows underneath boxes. So those leave through the top and run in
+     a lane above the whole layout before coming down. It costs a longer
+     line and buys the guarantee that no arrow is ever hidden behind a box,
+     which is the property that makes the picture readable at all. */
+  const routes = {};
+  const laneTop = 120;
+  let laneSlot = 0;
+  edges.slice()
+    .sort((a, b) => (layer[a.destination_system_id] - layer[a.source_system_id])
+                  - (layer[b.destination_system_id] - layer[b.source_system_id]))
+    .forEach(e => {
+      const a = pos[e.source_system_id], b = pos[e.destination_system_id];
+      if (!a || !b) return;
+      const span = layer[e.destination_system_id] - layer[e.source_system_id];
+      const aMid = a.y + nodeH / 2, bMid = b.y + nodeH / 2;
+      if (span === 1) {
+        const gutter = (a.x + nodeW + b.x) / 2;
+        routes[e.flow_id] = {
+          source_anchor: 'right:1', dest_anchor: 'left:1',
+          waypoints: Math.abs(aMid - bMid) < 0.5
+            ? [] : [{ x: gutter, y: aMid }, { x: gutter, y: bMid }],
+        };
+      } else {
+        const lane = laneTop - (laneSlot % 3) * 26;
+        laneSlot += 1;
+        routes[e.flow_id] = {
+          source_anchor: 'top:1', dest_anchor: 'top:1',
+          waypoints: [{ x: a.x + nodeW / 2, y: lane },
+                      { x: b.x + nodeW / 2, y: lane }],
+        };
+      }
+    });
+  return { pos, routes, cyclic };
+}
+
 // ===== SVG Diagram =====
-function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSelectFlow, onSelectTask, onUpdatePosition, onUpdateRoute, onUpdateTaskPosition, onDrill, canEdit, panelOpen, onDismissPanel, systemTypes, inScenario, zoom, setZoom, exportTitle, exportScenario, exportRef }) {
+function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSelectFlow, onSelectTask, onUpdatePosition, onUpdateRoute, onUpdateTaskPosition, onDrill, canEdit, panelOpen, onDismissPanel, systemTypes, inScenario, zoom, setZoom, exportTitle, exportScenario, exportRef, fitSignal }) {
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   // Per render rather than module level: the app is left open overnight and a
@@ -2739,6 +3003,101 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
   const isPanning = useRef(false);
   const panStart = useRef({ x: 0, y: 0 });
   const NODE_W = 200, NODE_H = 70, NODE_EDGE = 12;  // NODE_EDGE = draggable border band
+
+  /* Fit and center, in the canvas rather than in the caller.
+
+     Zoom is the caller's state but the pan offset is this component's, and
+     a fit that cannot move the pan only half works — which is why choosing
+     a category used to land the layout wherever the person happened to be
+     looking on the full diagram. Both are set from here.
+
+     The left inset is the legend's corner. It is taken out of the usable
+     width rather than added to the layout, so the arithmetic is in screen
+     pixels throughout and there is no zoom-depends-on-shift-depends-on-zoom
+     loop to converge. Faded records are excluded from the extent, so a
+     focused view fits its own pipeline and not the architecture behind it. */
+  const fitRef = useRef(null);
+  /* The systems are read through a ref, and the effect depends on the signal
+     ALONE. Listing `systems` looked right and broke the animation: the array
+     is rebuilt by a .map on every render, so its identity changes every
+     time — including on the renders the fit's own setZoom causes. The effect
+     re-ran, its cleanup cancelled the frame it had just scheduled, and the
+     zoom froze a few percent from where it started. A dependency that
+     changes identity on every render is a dependency on every render. */
+  const systemsRef = useRef(systems);
+  systemsRef.current = systems;
+  useEffect(() => {
+    if (fitSignal === undefined || fitSignal === fitRef.current) return;
+    fitRef.current = fitSignal;
+    const el = svgRef.current && svgRef.current.parentNode;
+    const systems = systemsRef.current;
+    const shown = systems.filter(s => !s.__dim);
+    const use = shown.length ? shown : systems;
+    if (!el || !el.clientWidth || !use.length) return;
+    /* How much room to leave on the left for the legend, which is absolutely
+       positioned over the canvas and would otherwise sit on top of the first
+       column of boxes.
+
+       Measured where possible, with the constant as a **floor** rather than
+       as the answer. That asymmetry is the whole of it: the legend grows a
+       row when the task key appears, and the toggle that adds it flips after
+       this runs, so a measurement can be of a legend one row narrower than
+       the one that ends up on screen. Over-clearance only shifts the diagram
+       slightly right of center; under-clearance puts the legend on a box.
+       Taking the larger of the two can only ever be safe.
+
+       An earlier version tried to converge on the right offset by measuring
+       and re-measuring. It never settled, because its own `setZoom` changed
+       what the next measurement meant — the shift was always one round
+       behind. One read, floored, is both simpler and correct.
+
+       Nothing in this project can check this number: the legend's width
+       comes from its text, and there is no browser in the assistant's
+       sandbox. Verified by looking at the page, per the rule for CSS. */
+    const LEGEND_MIN_PX = 290, PAD = 40;
+    const legendEl = el.querySelector('.legend');
+    const legendPx = Math.max(LEGEND_MIN_PX,
+      legendEl ? legendEl.getBoundingClientRect().width + 32 : 0);
+    const box = diagramExtent(use, NODE_W, NODE_H, 0);
+    const availW = Math.max(120, el.clientWidth - legendPx - PAD * 2);
+    const availH = Math.max(120, el.clientHeight - PAD * 2);
+    const z = Math.max(0.3, Math.min(availW / box.width, availH / box.height, 1));
+    const target = {
+      zoom: Math.round(z * 100) / 100,
+      x: legendPx + PAD + (availW - box.width * z) / 2 - box.x * z,
+      y: PAD + (availH - box.height * z) / 2 - box.y * z,
+    };
+    /* Glide rather than jump. Setting the two at once reads as the diagram
+       blinking out and back somewhere else, which costs the viewer the one
+       thing the move was supposed to give them: knowing that what they are
+       now looking at is what they were looking at before. Zoom and pan are
+       interpolated together, or the picture would scale about the wrong
+       point on the way. */
+    const from = { zoom, x: panOffset.x, y: panOffset.y };
+    if (window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setZoom(target.zoom);
+      setPanOffset({ x: target.x, y: target.y });
+      return;
+    }
+    const t0 = performance.now(), ms = 520;
+    let raf = 0;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / ms);
+      const e = 1 - Math.pow(1 - k, 3);
+      setZoom(from.zoom + (target.zoom - from.zoom) * e);
+      setPanOffset({ x: from.x + (target.x - from.x) * e,
+                     y: from.y + (target.y - from.y) * e });
+      if (k < 1) raf = requestAnimationFrame(step);
+      // Land on the rounded value, so the readout says 54% rather than
+      // 53.97% and a later zoom step starts from a round number.
+      else setZoom(target.zoom);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // zoom and panOffset are the animation's own output; depending on them
+    // would restart it on its first frame and it would never arrive.
+  }, [fitSignal]);   // eslint-disable-line
 
   const handleMouseDown = useCallback((e, sys) => {
     if (sys && !canEdit) { e.stopPropagation(); return; }   // viewers cannot rearrange
@@ -2850,7 +3209,16 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
     const f = flowById[fid], e = endpoints[fid];
     if (f && e) pointsById[fid] = livePoints(f, e);
   });
-  const hops = computeHops(flowOrder, pointsById);
+  /* Hops are computed over the arrows that are actually drawn.
+
+     Passing the whole list put a bump on every place a
+     focused arrow crossed a FADED one — a crossing that is invisible, so
+     the bump read as a bump over nothing — while two focused arrows that
+     really did cross got none, because the faded geometry had already
+     claimed the hop. The bump is a statement about what the eye can see,
+     so it has to be computed from what is on screen. */
+  const drawnOrder = flowOrder.filter(fid => !(flowById[fid] || {}).__dim);
+  const hops = computeHops(drawnOrder, pointsById);
 
   // --- tasks on the diagram ------------------------------------------------
   // A task is drawn on its parent, so its position is resolved from the
@@ -2964,7 +3332,29 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
       clone.querySelectorAll('.align-guide, .anchor-dot, .grab-handle'))
       .forEach(el => el.parentNode && el.parentNode.removeChild(el));
 
-    const box = diagramExtent(systems, NODE_W, NODE_H, EXPORT_PADDING);
+    /* A focused export is the focused picture.
+
+       Fading is a cue on screen and ink in a file — a printed export would
+       carry a ghost of the whole architecture behind the one pipeline the
+       export is about. The faded records are removed from the clone
+       instead, which also lets the extent below measure only what is left,
+       so the file crops to the category rather than to the diagram it came
+       out of.
+
+       Selected by **class**, not by reading back the opacity attribute. The
+       first version filtered on `opacity === '0.06'`, which meant the export
+       and the fade agreed only as long as nobody changed the number — and
+       changing it would have left every faded record in the file with
+       nothing reporting it. `FOCUS_DIM_OPACITY` now says the value once and
+       `.focus-dim` says which records it was applied to. */
+    const dimmed = Array.prototype.slice.call(
+      clone.querySelectorAll('.focus-dim'));
+    dimmed.forEach(el => el.parentNode && el.parentNode.removeChild(el));
+    const shownSystems = dimmed.length
+      ? systems.filter(s => !s.__dim) : systems;
+
+    const box = diagramExtent(shownSystems.length ? shownSystems : systems,
+                              NODE_W, NODE_H, EXPORT_PADDING);
     clone.setAttribute('viewBox',
       `${box.x} ${box.y} ${box.width} ${box.height}`);
     clone.setAttribute('width', box.width);
@@ -3258,7 +3648,10 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
             const mid = labelPointOf(pts);
             return (
               <g key={flow.flow_id}
-                 className={`flow-line ${isSel?'selected':''} ${adjusting?'adjusting':''}`}
+                 className={`flow-line ${isSel?'selected':''} ${adjusting?'adjusting':''}`
+                            + (flow.__dim ? ' focus-dim' : '')}
+                 opacity={flow.__dim ? FOCUS_DIM_OPACITY : 1}
+                 style={{ pointerEvents: flow.__dim ? 'none' : undefined }}
                  onMouseDown={(e)=>e.stopPropagation()}>
                 <path d={pathWithHops(pts, hops[fid] || [])} fill="none"
                       stroke={adjusting ? '#2E75B6' : (isSel?'#D4772C':'#6b6b6b')}
@@ -3310,8 +3703,11 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
             const isSel = selected && selected.type === 'system' && selected.id === sys.system_id;
             return (
               <g key={sys.system_id}
-                 className={`system-node ${isSel?'selected':''} ${canEdit ? '' : 'locked'}`}
-                 opacity={sys.change_state==='removed' ? 0.45 : 1}
+                 className={`system-node ${isSel?'selected':''} ${canEdit ? '' : 'locked'}`
+                            + (sys.__dim ? ' focus-dim' : '')}
+                 opacity={sys.__dim ? FOCUS_DIM_OPACITY
+                                    : (sys.change_state==='removed' ? 0.45 : 1)}
+                 style={{ pointerEvents: sys.__dim ? 'none' : undefined }}
                  onDoubleClick={(e)=>{e.stopPropagation(); if(sys.schema_table_count>0 && onDrill) onDrill(sys.system_id);}}
                  transform={`translate(${sys.x_pos},${sys.y_pos})`}>
                 {/* Outer band: grab here to move the node. A dashed border marks
@@ -3361,13 +3757,26 @@ function DiagramCanvas({ systems, flows, tasks, selected, onSelectSystem, onSele
             const dragging = taskDrag && taskDrag.taskId === task.task_id;
             const n = (task.steps || []).length;
             const done = (task.steps || []).filter(x => x.status === 'completed').length;
+            // A task fades with whatever it is drawn on. Reading
+            // the parent's flag rather than carrying one of its own is what
+            // keeps the circle and its box from ever disagreeing.
+            // NOT taskParentOf: for a flow that returns the resolved GEOMETRY
+            // out of pointsById, which carries no record fields — so the flag
+            // was always undefined and every flow's circles stayed bright over
+            // a faded diagram. The record is what has to be asked.
+            const taskOwner = task.anchor_kind === 'data_flow'
+              ? flowById[task.anchor_id] : sysMap[task.anchor_id];
+            const taskDim = !!(taskOwner && taskOwner.__dim);
             return (
               <g key={task.task_id}
-                 className={`task-node${isSel ? ' selected' : ''}`}
+                 className={`task-node${isSel ? ' selected' : ''}`
+                            + (taskDim ? ' focus-dim' : '')}
                  role="img" aria-label={taskTooltip(task, today).replace(/\n/g, '. ')}
-                 opacity={task.change_state === 'removed' ? 0.45 : 1}
+                 opacity={taskDim ? FOCUS_DIM_OPACITY
+                                  : (task.change_state === 'removed' ? 0.45 : 1)}
                  transform={`translate(${at.x},${at.y})`}
-                 style={{ cursor: canEdit ? (dragging ? 'grabbing' : 'grab') : 'pointer' }}
+                 style={{ cursor: canEdit ? (dragging ? 'grabbing' : 'grab') : 'pointer',
+                          pointerEvents: taskDim ? 'none' : undefined }}
                  onMouseDown={(e) => {
                    // A press starts a drag; releasing without moving opens the
                    // record (see taskUp). One gesture, so there is no separate
@@ -4185,7 +4594,13 @@ function Combo({ id, value, options, onChange, invalid, placeholder, disabled,
   const hint = !!(current && current.hint) || (!current && !!placeholder);
   const style = rect ? {
     left: rect.left,
-    width: rect.width,
+    // The list matches the control's width as a MINIMUM and grows past it for
+    // long options, capped so it never runs off the screen. It used to be a
+    // fixed width, which ellipsised every system and flow name in the task
+    // parent picker — the one place the whole name is what you are choosing
+    // by. A wider popup is standard behavior and costs nothing here.
+    minWidth: rect.width,
+    maxWidth: Math.max(rect.width, Math.min(520, window.innerWidth - rect.left - 16)),
     // Below unless there is more room above, which is what a control near the
     // foot of a modal needs.
     ...(rect.bottom + COMBO_MAX_H > window.innerHeight
@@ -4375,7 +4790,7 @@ const PANEL_REQUIRED = {
 };
 
 // ===== Detail Panel with Edit =====
-function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelete, onRetire, systems, flows, tasks, taskTypes, onCopyTask, onDrill, canEdit, notify, contributors, isAdmin, isSuper, systemTypes, onSchemaChanged, inScenario, onSetHidden, onResetRoute }) {
+function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelete, onRetire, systems, flows, tasks, taskTypes, focusCats, onCopyTask, onDrill, canEdit, notify, contributors, isAdmin, isSuper, systemTypes, onSchemaChanged, inScenario, onSetHidden, onResetRoute }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [missing, setMissing] = useState([]);
@@ -4515,6 +4930,8 @@ function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelet
         entry_validation: form.entry_validation,
         entry_error_correction: form.entry_error_correction,
         target_system_id: form.target_system_id,
+        // Not a column: written to focus_category_link server-side.
+        focus_categories: form.focus_categories,
         ...proposedField,
       };
     } else if (type === 'flow') {
@@ -4522,6 +4939,8 @@ function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelet
       saveData = {
         name: form.name, description: form.description,
         display_name: form.display_name,
+        // Not a column: written to focus_category_link server-side.
+        focus_categories: form.focus_categories,
         source_system_id: form.source_system_id, destination_system_id: form.destination_system_id,
         direction: form.direction, frequency: form.frequency,
         transfer_method: form.transfer_method, format: form.format,
@@ -4843,11 +5262,12 @@ function DetailPanel({ data, type, focusKey, fieldMeta, onClose, onSave, onDelet
               contributors={contributors} canEdit={canEdit} notify={notify} isAdmin={isAdmin}
               systems={systems} onSchemaChanged={onSchemaChanged} />}
           {type === 'system' && editing && <SystemEditView form={form} set={set} inScenario={inScenario}
-              contributors={contributors} systems={systems} systemTypes={systemTypes} missing={missing} />}
+              contributors={contributors} systems={systems} systemTypes={systemTypes}
+              focusCats={focusCats} missing={missing} />}
           {type === 'flow' && !editing && <FlowReadView data={data} contributors={contributors}
               canEdit={canEdit} notify={notify} />}
           {type === 'flow' && editing && <FlowEditView form={form} set={set} systems={systems} inScenario={inScenario}
-              contributors={contributors} missing={missing} />}
+              contributors={contributors} focusCats={focusCats} missing={missing} />}
           {type === 'element' && !editing &&
             <ElementReadView data={data} systems={systems} contributors={contributors} />}
           {type === 'element' && editing &&
@@ -5019,6 +5439,11 @@ function SystemReadView({ data, onDrill, contributors, canEdit, notify, isAdmin,
       <ReadField label="ID" value={data.system_id} />
       <div className="field-row"><span className="field-label">Type</span><span className="field-value"><span className={`badge badge-${data.system_type?.toLowerCase().replace(/\s/g,'')}`}>{data.system_type}</span></span></div>
       <div className="field-row"><span className="field-label">Status</span><span className="field-value"><span className={`badge badge-${STATUS_BADGE[data.status]}`}>{data.status}</span></span></div>
+      {/* Hand-written rather than a
+          ReadField because the value is a list drawn as chips, and
+          because it is not a cataloged field. */}
+      <CategoryChipsRead label="Focus Categories" col="focus_categories"
+                         value={data.focus_categories} />
       <ReadField label="Organization" value={data.organization} />
       <ReadField label="Managed By" value={data.managed_by} />
       <ReadField label="Vendor" value={data.vendor} />
@@ -5076,7 +5501,7 @@ function SystemReadView({ data, onDrill, contributors, canEdit, notify, isAdmin,
   </>);
 }
 
-function SystemEditView({ form, set, contributors, systems, systemTypes, missing, inScenario }) {
+function SystemEditView({ form, set, contributors, systems, systemTypes, focusCats, missing, inScenario }) {
   const bad = (k) => (missing || []).includes(k);
   return (<>
     <CollapsibleSection title="Overview">
@@ -5087,6 +5512,11 @@ function SystemEditView({ form, set, contributors, systems, systemTypes, missing
       <EditField label="Name" value={form.name} onChange={v=>set('name',v)} invalid={bad('name')} />
       <EditField label="Type" value={form.system_type} onChange={v=>set('system_type',v)}
                  type="select" options={(systemTypes||[]).map(t=>t.type_name)} invalid={bad('system_type')} />
+      {/* Focus categories: a list drawn as chips. The component draws its own
+          row, label and definition marker, because it is a cataloged field. */}
+      <CategoryChips label="Focus Categories" col="focus_categories"
+                     value={form.focus_categories} categories={focusCats}
+                     onChange={v => set('focus_categories', v)} />
       <EditField label="Status" value={form.status} onChange={v=>set('status',v)} type="select" options={['Active','Planned','Under Review']} />
       <EditField label="Organization" value={form.organization} onChange={v=>set('organization',v)} />
       <EditField label="Managed By" value={form.managed_by} onChange={v=>set('managed_by',v)} invalid={bad('managed_by')} />
@@ -5146,6 +5576,9 @@ function FlowReadView({ data, contributors, canEdit, notify }) {
       <ReadField label="Display Name" value={data.display_name} />
       <ReadField label="Source" value={data.source_name} />
       <ReadField label="Destination" value={data.dest_name} />
+      {/* Focus categories: a list drawn as chips. */}
+      <CategoryChipsRead label="Focus Categories" col="focus_categories"
+                         value={data.focus_categories} />
       <ReadField label="Direction" value={data.direction} />
       <div className="field-row"><span className="field-label">Status</span><span className="field-value"><span className={`badge badge-${STATUS_BADGE[data.status]}`}>{data.status}</span></span></div>
       {data.description && <ReadField label="Description" value={data.description} multiline />}
@@ -5213,7 +5646,167 @@ function FlowReadView({ data, contributors, canEdit, notify }) {
   </>);
 }
 
-function FlowEditView({ form, set, systems, contributors, missing, inScenario }) {
+/* The category picker.
+
+   Chips for what is chosen plus a Combo that adds one more, rather than a
+   list of checkboxes — four categories fit either way, but a real
+   deployment has dozens, and a checkbox list of dozens is a wall. The
+   Combo already filters as you type and only offers what is not already
+   on, so adding the fortieth is the same gesture as the first.
+
+   Deliberately carries no `label=` prop: the field catalog generator reads
+   labeled field components, and this is not a cataloged field. A category
+   is not a column — it is a row in `focus_category_link` — so there is no
+   single column for a definition or for hiding to resolve against, which
+   is the same reason a task's subtasks and dependencies are not cataloged
+   either. The label beside it is hand-written for that reason. */
+function CategoryChips({ label, col, value, onChange, categories }) {
+  /* A field component, like `EditField` — not a bare control with a caption
+     beside it. Ben's call, December 2026, was that Focus Categories should be
+     cataloged: definable and hideable like the other 91 fields. That is what
+     makes this a component rather than markup, because the catalog generator
+     reads `label=` and `set('col'` off a *component*, and because one owner
+     for the label, the definition marker, the hidden check and the group's
+     name is the only arrangement in which those four cannot disagree.
+
+     It replaced a hand-written caption plus a `labelledBy` id threaded in
+     from two call sites. That worked and was one edit away from not: the
+     caption and the component were separate things that had to keep saying
+     the same word.
+
+     `focus_categories` is a pseudo-column. It stopped being a real column at
+     migration 0027 — a category is a row in `focus_category_link` — but it
+     is what the API payload calls it and what a record carries, and the
+     catalog is keyed on that name everywhere else too. Hiding resolves on it;
+     definitions resolve on the label. */
+  const hidden = useFieldHidden(label, col);
+  const labelId = useId();
+  const pickRef = useRef(null);
+  const pending = useRef(null);
+  const chosen = focusCatList(value);
+
+  /* Removing a chip unmounts the button that removed it, and a focused
+     element leaving the document takes focus to `<body>` with it. That is
+     the `offWhen` defect from a fourth direction — the other three are
+     `disabled={busy}`, pressing Edit (which replaces itself with Save and
+     Cancel) and the nav drawer — and `aria-disabled` cannot help, because
+     nothing here is disabled: the control genuinely goes away.
+
+     So focus is moved somewhere deliberate: the × that slid into the gap,
+     or the last one if the removed chip was last, or the Add control once
+     no chips are left. `pending` is a ref rather than state because it must
+     not cause its own render, and the effect runs after the DOM has the new
+     chip list — reading it during the click would find the button that is
+     about to leave.
+
+     **`.focus()` failing is silent** (see the sidebar transition), so this
+     was verified by reading `document.activeElement` afterwards rather than
+     by trusting that the call was made. */
+  useEffect(() => {
+    const want = pending.current;
+    if (want === null || !pickRef.current) return;
+    pending.current = null;
+    const xs = pickRef.current.querySelectorAll('.cat-chip-x');
+    const target = xs.length
+      ? xs[Math.min(want, xs.length - 1)]
+      : pickRef.current.querySelector('.cat-add input');
+    if (target) target.focus();
+  }, [chosen.length]);
+
+  // Every hook above the early return, deliberately. `EditField` can check
+  // hiding and return in one line because it has no other hooks; this one
+  // does, and a hook below a conditional return changes the hook count on
+  // the render where hiding is toggled — which React answers with a blank
+  // page. Same rule as the two modals with `if (!items.length) return null`.
+  if (hidden) return null;
+
+  const all = (categories || []).map(c => c.category_name);
+  // A record can carry a category that is no longer in the list — a direct
+  // database edit, or a restore from before it was removed. Those chips are
+  // still shown and still removable; they are simply not offered again.
+  const free = all.filter(n => chosen.indexOf(n) < 0);
+  const write = (list) => onChange(list);
+  const removeAt = (i) => {
+    pending.current = i;
+    write(chosen.filter((_, j) => j !== i));
+  };
+
+  return (
+    <div className="edit-field-row">
+      <span className="field-label" id={labelId}>
+        {label}<FieldInfo label={label} />
+      </span>
+      <div className="field-value" style={{ flex: 1, minWidth: 0 }}>
+        {/* `role="group"` named by the caption above, which this component
+            also draws — so `aria-labelledby` points at text that cannot come
+            to say something different. Every control inside already had a
+            correct name of its own; what was missing was the name of the
+            SET, and tabbing in announced "Remove Graduation, button" with
+            nothing saying these were categories. The id comes from `useId`
+            rather than a prop, so two edit views cannot collide. */}
+        <div className="cat-pick" role="group" aria-labelledby={labelId}
+             ref={pickRef}>
+          {chosen.map((k, i) => (
+            <span key={k} className="cat-chip">
+              {k}
+              <button type="button" className="cat-chip-x"
+                      aria-label={`Remove ${k}`}
+                      onClick={() => removeAt(i)}>&times;</button>
+            </span>
+          ))}
+          {free.length > 0 && (
+            <div className="cat-add">
+              <Combo value="" ariaLabel={`Add a ${label.toLowerCase()}`}
+                     placeholder={chosen.length ? 'Add another\u2026'
+                                                : 'Add a category\u2026'}
+                     onChange={(v) => v && write(chosen.concat([v]))}
+                     options={[{ value: '', label: 'Add a category\u2026',
+                                 hint: true }]
+                       .concat(free.map(n => ({ value: n, label: n })))} />
+            </div>
+          )}
+          {all.length === 0 && chosen.length === 0 && (
+            <span className="gov-hint" style={{ margin: 0 }}>
+              No categories exist yet. A SuperAdmin adds them in Preferences.
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* The read-view counterpart, so a definition written for this field appears
+   where the field is read as well as where it is edited.
+
+   Its own component rather than a hand-written row, for the reason recorded
+   under "Not yet built": six rows in the read views are hand-written because
+   they draw a badge rather than text, and `ReadField` renders `<FieldInfo>`
+   while a hand-written row does not — so a definition those fields carry is
+   invisible in the read view. Adding a seventh such row would have put this
+   field in the same hole on the day it was cataloged. */
+function CategoryChipsRead({ label, col, value }) {
+  /* The read-view half of `CategoryChips`. It exists so that a definition
+     written for this field shows up here too: a hand-written read row draws
+     no `FieldInfo`, which is the gap recorded under "Not yet built" for six
+     other rows on a system. Hiding resolves on the column, the way the edit
+     half does, rather than on the label through the catalog's map. */
+  if (useFieldHidden(label, col)) return null;
+  const chosen = focusCatList(value);
+  return (
+    <div className="field-row">
+      <span className="field-label">{label}<FieldInfo label={label} /></span>
+      <span className="field-value">
+        {chosen.length
+          ? chosen.map(k => (
+              <span key={k} className="cat-chip cat-chip-read">{k}</span>))
+          : '\u2014'}
+      </span>
+    </div>
+  );
+}
+
+function FlowEditView({ form, set, systems, contributors, focusCats, missing, inScenario }) {
   const bad = (k) => (missing || []).includes(k);
   const setEndpoint = endpointSetter(form, set, systems);
   // Only true while the name is still the one generated from the two systems.
@@ -5258,6 +5851,11 @@ function FlowEditView({ form, set, systems, contributors, missing, inScenario })
             {(form.display_name || '').length}/20 · leave blank to show {form.flow_id}
           </div>
         </div></div>
+      {/* Focus categories: a list drawn as chips. The component draws its own
+          row, label and definition marker, because it is a cataloged field. */}
+      <CategoryChips label="Focus Categories" col="focus_categories"
+                     value={form.focus_categories} categories={focusCats}
+                     onChange={v => set('focus_categories', v)} />
       {inScenario && (
         <EditField label="Proposed" type="checkbox" value={form.proposed}
                    onChange={v => set('proposed', !!v)} />
@@ -8867,7 +9465,7 @@ function AddContributorModal({ onClose, onSave, pickableUsers }) {
    rather than failing, which is the quiet shape this project keeps finding. */
 const prefId = key => 'pref-' + String(key).replace(/[^\w-]/g, '_');
 
-function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypesChanged, onDefinitionsChanged }) {
+function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypesChanged, onFocusCatsChanged, onDefinitionsChanged }) {
   const [prefs, setPrefs] = useState([]);
   const [draft, setDraft] = useState({});
   const [busy, setBusy] = useState(false);
@@ -9029,6 +9627,9 @@ function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypes
           <SystemTypesEditor notify={notify} onChanged={onTypesChanged} />}
         {cat === 'Password policy' &&
           <TaskTypesEditor notify={notify} onChanged={onTaskTypesChanged} />}
+        {/* Focus categories: a list drawn as chips. */}
+        {cat === 'Password policy' &&
+          <FocusCategoriesEditor notify={notify} onChanged={onFocusCatsChanged} />}
         {/* Under the settings it reports on. The status has to be read from
             the server rather than worked out from the draft above, because
             the one thing that decides whether any of this can send — the
@@ -9040,6 +9641,7 @@ function PreferencesScreen({ notify, onSaved, roles, onTypesChanged, onTaskTypes
     {!categories.includes('Password policy') && <>
       <SystemTypesEditor notify={notify} onChanged={onTypesChanged} />
       <TaskTypesEditor notify={notify} onChanged={onTaskTypesChanged} />
+      <FocusCategoriesEditor notify={notify} onChanged={onFocusCatsChanged} />
     </>}
   </div></div>);
 }
@@ -9213,27 +9815,47 @@ function FieldDefinitionsEditor({ notify, onChanged }) {
             )}
             {/* Hiding sits above the definition box because it is the more
                 consequential of the two and answers a prior question: there is
-                no point wording a field the department does not use. */}
+                no point wording a field the department does not use.
+
+                The record type is named in the LABEL, not only in the hint
+                below it. "Do not use this field" reads as a statement about
+                the field, so Ben switched it off for System, found it still
+                drawn on a data flow, and reasonably took that for a bug — the
+                hint did say "Applies only to this record type" and a caption
+                under a checkbox is not where somebody looks to find out what
+                the checkbox they just read does. Hiding is per record type on
+                purpose (see CLAUDE.md), so the scope has to be part of the
+                thing being agreed to. */}
             <div className="fd-share">
               {current.required ? (
                 <Tooltip text={`\u201c${current.label}\u201d must be filled in when creating a ${entityLabels[current.entity] || current.entity}, so the form could not be completed without it.`}>
                   <label className="check-inline fd-disabled" tabIndex={0}>
                     <input type="checkbox" checked={false} disabled
                            aria-describedby="fd-req-why" />
-                    <strong>Do not use this field</strong>
+                    <strong>Do not use this field on {entityLabels[current.entity] || current.entity} records</strong>
                   </label>
                 </Tooltip>
               ) : (
                 <label className="check-inline">
+                  {/* Described by the hint below, which now carries the fact
+                      that other record types keep the field — the one place
+                      somebody learns the setting is not global. */}
                   <input type="checkbox" checked={!!current.hidden} disabled={busy}
+                         aria-describedby="fd-req-why"
                          onChange={e => setHidden(e.target.checked)} />
-                  <strong>Do not use this field</strong>
+                  <strong>Do not use this field on {entityLabels[current.entity] || current.entity} records</strong>
                 </label>
               )}
               <div className="gov-hint" id="fd-req-why">
                 {current.required
                   ? `Required when creating a ${entityLabels[current.entity] || current.entity}, so it cannot be switched off.`
-                  : `Hide this field in ${entityLabels[current.entity] || current.entity} records and the Add window. Applies only to this record type.`}
+                  : `Hides it in ${entityLabels[current.entity] || current.entity} records and the Add window.`
+                    + ((current.shared_with || []).length
+                        ? ` ${(current.shared_with || []).map(e => entityLabels[e] || e).join(' and ')}`
+                          + ` also ${(current.shared_with || []).length > 1 ? 'have' : 'has'} this field`
+                          + ` and ${(current.shared_with || []).length > 1 ? 'keep' : 'keeps'} it`
+                          + ' \u2014 switch each off separately.'
+                        : '')}
               </div>
             </div>
             <div className="form-group">
@@ -9540,8 +10162,9 @@ function SystemTypesEditor({ notify, onChanged }) {
                 setForm({ type_name: t.type_name, description: t.description || '',
                           palette: paletteKeyFor(t) });
                 setEditing(t); setAdding(false);
-              }}>Edit</button>
-              <button className="btn" onClick={() => setConfirmDelete(t)}>Remove</button>
+              }} aria-label={`Edit system type ${t.type_name}`}>Edit</button>
+              <button className="btn" onClick={() => setConfirmDelete(t)}
+                      aria-label={`Remove system type ${t.type_name}`}>Remove</button>
             </div>
           </div>
         </div>
@@ -9596,10 +10219,14 @@ function SystemTypesEditor({ notify, onChanged }) {
         </div>}
         onCancel={() => setConfirmRename(null)} onConfirm={save} />}
 
+      {/* In use means it cannot be removed, so Remove is disabled and the
+          sentence says so without "yet" — see the note at the matching
+          dialog in FocusCategoriesEditor, which these three now share. */}
       {confirmDelete && <ConfirmDialog
         title="Remove this system type?" danger confirmLabel="Remove"
+        confirmDisabled={confirmDelete.in_use > 0}
         message={confirmDelete.in_use > 0
-          ? `"${confirmDelete.type_name}" is used by ${confirmDelete.in_use} system(s) and cannot be removed yet.`
+          ? `"${confirmDelete.type_name}" is used by ${plural(confirmDelete.in_use, 'system')} and cannot be removed.`
           : `"${confirmDelete.type_name}" will be removed from the list of choices.`}
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => remove(confirmDelete)} />}
@@ -9688,8 +10315,9 @@ function TaskTypesEditor({ notify, onChanged }) {
               <button className="btn btn-edit" onClick={() => {
                 setForm({ type_name: t.type_name, description: t.description || '' });
                 setEditing(t); setAdding(false);
-              }}>Edit</button>
-              <button className="btn" onClick={() => setConfirmDelete(t)}>Remove</button>
+              }} aria-label={`Edit task type ${t.type_name}`}>Edit</button>
+              <button className="btn" onClick={() => setConfirmDelete(t)}
+                      aria-label={`Remove task type ${t.type_name}`}>Remove</button>
             </div>
           </div>
         </div>
@@ -9735,15 +10363,201 @@ function TaskTypesEditor({ notify, onChanged }) {
         </div>}
         onCancel={() => setConfirmRename(null)} onConfirm={save} />}
 
+      {/* Same shape as the other two editors: disabled when in use, no
+          "yet", and the permanence note only where a removal can happen. */}
       {confirmDelete && <ConfirmDialog
         title="Remove this task type?" danger confirmLabel="Remove"
+        confirmDisabled={confirmDelete.in_use > 0}
         message={confirmDelete.in_use > 0
-          ? `"${confirmDelete.type_name}" is used by ${confirmDelete.in_use} task(s) and cannot be removed yet.`
+          ? `"${confirmDelete.type_name}" is used by ${plural(confirmDelete.in_use, 'task')} and cannot be removed.`
           : `"${confirmDelete.type_name}" will be removed from the list of choices.`}
-        detail={<div className="gov-hint" style={{ marginTop: 8 }}>
-          Removing a type is a decision, so it stays removed — it is not put
-          back when the app restarts.
+        detail={confirmDelete.in_use > 0 ? null : (
+          <div className="gov-hint" style={{ marginTop: 8 }}>
+            Removing a type is a decision, so it stays removed — it is not
+            put back when the app restarts.
+          </div>
+        )}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => remove(confirmDelete)} />}
+    </div>
+  );
+}
+
+/* The focus category list, maintained here.
+
+   A near-copy of TaskTypesEditor on purpose. It is the same kind of thing —
+   a short controlled list one role owns, referenced by name — and a third
+   editor that behaved differently from the two beside it would be the
+   surprise, not the duplication. If a fourth of these ever appears, that is
+   the moment to factor one out, not now.
+
+   One difference from TaskTypesEditor: a record can carry SEVERAL
+   categories, so the in-use count is two numbers rather than one — systems
+   and data flows are counted separately, because "4 records" over a mix of
+   the two is less use than knowing which. */
+function FocusCategoriesEditor({ notify, onChanged }) {
+  const [cats, setCats] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ category_name: '', description: '' });
+  const [confirmRename, setConfirmRename] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+
+  const load = useCallback(() => {
+    api.get('/api/focus-categories').then(d => setCats(d.categories || []))
+      .catch(e => notify(e.message, true));
+  }, [notify]);
+  useEffect(() => { load(); }, [load]);
+
+  const usedBy = (c) => (c.in_use_systems || 0) + (c.in_use_flows || 0);
+
+  const save = async () => {
+    try {
+      if (adding) {
+        const d = await api.post('/api/focus-categories', form);
+        setCats(d.categories); setAdding(false); notify('Category added.');
+      } else {
+        const d = await api.put(
+          `/api/focus-categories/${encodeURIComponent(editing.category_name)}`, form);
+        setCats(d.categories); setEditing(null);
+        notify(d.renamed_records
+          ? `Saved. ${plural(d.renamed_records, 'record')} moved to the new name.`
+          : 'Saved.');
+      }
+      onChanged && onChanged();
+    } catch (e) { notify(e.message, true); }
+    finally { setConfirmRename(null); }
+  };
+
+  const attemptSave = () => {
+    if (editing && form.category_name !== editing.category_name
+        && usedBy(editing) > 0) {
+      setConfirmRename({ from: editing.category_name, to: form.category_name,
+                         count: usedBy(editing) });
+      return;
+    }
+    save();
+  };
+
+  const remove = async (c) => {
+    try {
+      const d = await api.del(
+        `/api/focus-categories/${encodeURIComponent(c.category_name)}`);
+      setCats(d.categories); notify('Category removed.'); onChanged && onChanged();
+    } catch (e) { notify(e.message, true); }
+    finally { setConfirmDelete(null); }
+  };
+
+  const dlgRef = useDialog(!!(adding || editing),
+                           () => { setAdding(false); setEditing(null); });
+
+  return (
+    <div className="pref-group">
+      <h3>Focus Categories</h3>
+      <div style={{ padding: '10px 16px', fontSize: 12, color: '#6b6b6b' }}>
+        The kinds of data somebody can follow through the diagram. Tag a
+        system or a data flow with one on its own record; choosing a category
+        above the diagram then lays out just that pipeline.
+        <button className="btn" style={{ marginLeft: 10 }}
+                onClick={() => { setForm({ category_name: '', description: '' });
+                                 setAdding(true); setEditing(null); }}>
+          + Add Category</button>
+      </div>
+      {cats.length === 0 && <div className="pref-row">
+        <div className="pref-label"><b>No categories yet</b></div>
+        <div className="pref-control"><div style={{ fontSize: 12, color: '#6b7684' }}>
+          Add one, then tag the systems and data flows that carry it. The
+          Focus on a category bar appears on the diagram once a category
+          exists. Name them for the subjects your data serves — whatever a
+          colleague would ask to see on its own.
+        </div></div>
+      </div>}
+      {cats.map(c => (
+        <div className="pref-row" key={c.category_name}>
+          <div className="pref-label">
+            <b>{c.category_name}</b>
+            <span>{plural(c.in_use_systems || 0, 'system')}, {plural(c.in_use_flows || 0, 'flow')}</span>
+          </div>
+          <div className="pref-control">
+            <div style={{ fontSize: 12, color: '#6b7684' }}>
+              {c.description || 'No description yet.'}</div>
+            <div className="res-actions">
+              <button className="btn btn-edit" onClick={() => {
+                setForm({ category_name: c.category_name,
+                          description: c.description || '' });
+                setEditing(c); setAdding(false);
+              }} aria-label={`Edit focus category ${c.category_name}`}>Edit</button>
+              <button className="btn" onClick={() => setConfirmDelete(c)}
+                      aria-label={`Remove focus category ${c.category_name}`}>Remove</button>
+            </div>
+          </div>
+        </div>
+      ))}
+
+      {(adding || editing) && <div className="modal-overlay" ref={dlgRef}>
+        <div className="modal" role="dialog" aria-modal="true"
+             aria-label={adding ? 'Add focus category'
+                                : `Edit focus category ${editing.category_name}`}>
+          <div className="modal-header">
+            <h2>{adding ? 'Add Focus Category' : `Edit ${editing.category_name}`}</h2>
+            <button className="panel-close" aria-label="Close"
+                    onClick={() => { setAdding(false); setEditing(null); }}>&times;</button>
+          </div>
+          <div className="modal-body">
+            <div className="form-group"><label htmlFor="fc-name">Name *</label>
+              <input id="fc-name" value={form.category_name}
+                     onChange={e => setForm(f => ({ ...f, category_name: e.target.value }))} />
+              <div className="gov-hint">Commas are not allowed in a category name.</div>
+              {editing && usedBy(editing) > 0 &&
+                <div style={{ fontSize: 11, color: '#b08900', marginTop: 4 }}>
+                  Renaming this will update {plural(usedBy(editing), 'record')} that use it.
+                </div>}
+            </div>
+            <div className="form-group"><label htmlFor="fc-desc">Description</label>
+              <textarea id="fc-desc" value={form.description}
+                        onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                        placeholder="What kind of data this covers" />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn"
+                    onClick={() => { setAdding(false); setEditing(null); }}>Cancel</button>
+            <button className="btn btn-primary" onClick={attemptSave}>Save</button>
+          </div>
+        </div></div>}
+
+      {confirmRename && <ConfirmDialog
+        title="Rename this category?" confirmLabel="Rename and update records"
+        message={`Renaming "${confirmRename.from}" to "${confirmRename.to}" will change the category on ${plural(confirmRename.count, 'record')}.`}
+        detail={<div className="confirm-warn">
+          Every system and data flow tagged with it is updated, so nothing is
+          left pointing at a category that no longer exists. This is recorded
+          in the audit log.
         </div>}
+        onCancel={() => setConfirmRename(null)} onConfirm={save} />}
+
+      {/* A category in use cannot be removed, so the dialog says so and the
+          Remove button is disabled. Two things were wrong before, both of
+          which offered an action that could not happen: the word "yet" read
+          as "try again in a moment" when the only way forward is to take the
+          category off those records, and Remove stayed clickable, so the only
+          way to learn it was refused was to press it and read the error.
+
+          The note about a removal being permanent is shown only when there is
+          a removal to warn about. Under a refusal it describes something the
+          person cannot do. */}
+      {confirmDelete && <ConfirmDialog
+        title="Remove this category?" danger confirmLabel="Remove"
+        confirmDisabled={usedBy(confirmDelete) > 0}
+        message={usedBy(confirmDelete) > 0
+          ? `"${confirmDelete.category_name}" is tagged on ${plural(confirmDelete.in_use_systems || 0, 'system')} and ${plural(confirmDelete.in_use_flows || 0, 'data flow')}, and cannot be removed.`
+          : `"${confirmDelete.category_name}" will be removed from the list of choices.`}
+        detail={usedBy(confirmDelete) > 0 ? null : (
+          <div className="gov-hint" style={{ marginTop: 8 }}>
+            Removing a category is a decision, so it stays removed — it is
+            not put back when the app restarts.
+          </div>
+        )}
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => remove(confirmDelete)} />}
     </div>
@@ -11823,6 +12637,8 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   const [showAddContributor, setShowAddContributor] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [taskTypes, setTaskTypes] = useState([]);
+  // Category focus mode.
+  const [focusCats, setFocusCats] = useState([]);
   const [showAddTask, setShowAddTask] = useState(false);
   // Held here rather than inside each canvas so the toolbar buttons and the
   // trackpad change the same number. Separate values because the two canvases
@@ -11861,6 +12677,223 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   // Inside a scenario, authority comes from the scenario role rather than the
   // system role — the server decides, this only hides controls.
   const canEditHere = inScenario ? !!(scenario && scenario.can_write) : canEdit;
+
+  /* Category focus mode. Four pieces of state and one effect.
+     `focusPhase` runs off -> fade -> move -> on, because the two stages are
+     doing different jobs: the fade says WHICH boxes matter, and only then
+     does the move say HOW THEY ORDER. Both at once and you cannot follow
+     either. `focusPos` holds the interpolated positions during the move and
+     the final ones while on; null means the diagram's own layout. */
+  const [focusCat, setFocusCat] = useState(null);
+  const [focusPhase, setFocusPhase] = useState('off');
+  const [focusPos, setFocusPos] = useState(null);
+  const [focusRoutes, setFocusRoutes] = useState(null);
+  // Whether the layered order had to give up: see protoFocusLayout. Reported
+  // rather than left silent, because the picture asserts a left-to-right
+  // order a loop cannot support.
+  const [focusCyclic, setFocusCyclic] = useState(false);
+  // Bumped whenever the diagram should re-fit itself: first load, and the
+  // moment a focus layout has settled. A counter rather than a boolean so
+  // asking twice in a row still works.
+  const [fitSignal, setFitSignal] = useState(0);
+  // Tasks are off by default on Current Architecture — that diagram is busy
+  // before any circles are added to it, which is the whole reason focus mode
+  // exists. Choosing a category turns them on, because once the picture is
+  // down to one pipeline the tasks on it are what there is to say about it.
+  const [showTasks, setShowTasks] = useState(false);
+  const focusAnim = useRef(null);
+  const focusCategory = focusCats.find(c => c.category_name === focusCat) || null;
+
+  // Leaving the diagram, or opening a scenario, drops focus: the layout is a
+  // lens on Current Architecture and nothing else knows about it.
+  useEffect(() => {
+    if (view !== 'diagram' || inScenario) {
+      setFocusCat(null); setFocusPhase('off'); setFocusPos(null);
+      setFocusRoutes(null);
+    }
+  }, [view, inScenario]);
+
+  // Tasks follow the category: on when one is chosen, off again at All data,
+  // which is the state that diagram is readable in.
+  useEffect(() => { setShowTasks(!!focusCat); }, [focusCat]);
+
+  // Re-fit once the layout has settled — on arrival and on the way back out.
+  // Mid-animation the extent is wherever the boxes have got to, so asking
+  // then would fit a picture that is about to change.
+  useEffect(() => {
+    if (focusPhase === 'on' || focusPhase === 'off') setFitSignal(n => n + 1);
+  }, [focusPhase]);
+
+  // And once when the diagram first has something to show, so signing in
+  // lands on a view that fits rather than on wherever the coordinates fall.
+  const fittedOnce = useRef(false);
+  useEffect(() => {
+    if (!fittedOnce.current && view === 'diagram' && systems.length) {
+      fittedOnce.current = true;
+      setFitSignal(n => n + 1);
+    }
+  }, [view, systems.length]);
+
+  useEffect(() => {
+    if (focusAnim.current) cancelAnimationFrame(focusAnim.current);
+    const reduce = window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!focusCategory) {
+      // Exiting: glide back to where the boxes really are, then hand the
+      // layout back. Snapping back loses the thread as badly as snapping in.
+      setFocusRoutes(null);
+      setFocusCyclic(false);
+      if (!focusPos) { setFocusPhase('off'); return; }
+      const from = focusPos;
+      const to = {};
+      systems.forEach(s => { to[s.system_id] = { x: s.x_pos, y: s.y_pos }; });
+      if (reduce) { setFocusPos(null); setFocusPhase('off'); return; }
+      const t0 = performance.now(), ms = 520;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / ms);
+        const e = 1 - Math.pow(1 - k, 3);
+        const at = {};
+        Object.keys(from).forEach(id => {
+          const a = from[id], b = to[id] || a;
+          at[id] = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+        });
+        setFocusPos(k < 1 ? at : null);
+        if (k < 1) focusAnim.current = requestAnimationFrame(step);
+        else setFocusPhase('off');
+      };
+      setFocusPhase('move');
+      focusAnim.current = requestAnimationFrame(step);
+      return;
+    }
+
+    const { sysIds, flowIds } = protoFocusMembers(focusCategory, flows, systems);
+    const plan = protoFocusLayout(sysIds, flowIds, systems, flows,
+                                  DIAGRAM_NODE_W, DIAGRAM_NODE_H);
+    const target = plan.pos;
+    setFocusRoutes(plan.routes);
+    setFocusCyclic(!!plan.cyclic);
+    const from = {};
+    systems.forEach(s => {
+      from[s.system_id] = (focusPos && focusPos[s.system_id])
+        || { x: s.x_pos, y: s.y_pos };
+    });
+    if (reduce) { setFocusPos(target); setFocusPhase('on'); return; }
+
+    setFocusPhase('fade');
+    const begin = setTimeout(() => {
+      const t0 = performance.now(), ms = 760;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / ms);
+        const e = 1 - Math.pow(1 - k, 3);
+        const at = {};
+        Object.keys(from).forEach(id => {
+          const a = from[id], b = target[id] || a;
+          at[id] = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+        });
+        setFocusPos(at);
+        if (k < 1) focusAnim.current = requestAnimationFrame(step);
+        else setFocusPhase('on');
+      };
+      setFocusPhase('move');
+      focusAnim.current = requestAnimationFrame(step);
+    }, 620);
+    return () => {
+      clearTimeout(begin);
+      if (focusAnim.current) cancelAnimationFrame(focusAnim.current);
+    };
+    // Deliberately not depending on focusPos: it is written by the animation
+    // this effect starts, so listing it would restart the animation on its
+    // own first frame and the boxes would never arrive.
+  }, [focusCat, systems, flows]);   // eslint-disable-line
+
+  const focusMembers = focusCategory
+    ? protoFocusMembers(focusCategory, flows, systems) : null;
+  /* A category nobody has tagged anything with is not a reason to fade the
+     whole diagram to nothing. Treating empty as "no focus" means the
+     picture stays usable and the bar says why, which is what somebody who
+     has just added a category and not yet applied it needs to be told. */
+  const focusEmpty = !!focusMembers && focusMembers.sysIds.size === 0;
+  const focusOn = focusPhase !== 'off' && !focusEmpty;
+  // What DiagramCanvas is handed: the same records, with the focus layout
+  // substituted and everything outside the category marked for fading. The
+  // canvas has no idea focus mode exists beyond reading `__dim`.
+  const diagramSystems = !focusOn ? systems : systems.map(s => {
+    const p = focusPos && focusPos[s.system_id];
+    return Object.assign({}, s, p ? { x_pos: p.x, y_pos: p.y } : null,
+      { __dim: focusMembers ? !focusMembers.sysIds.has(s.system_id) : false });
+  });
+  // The computed route replaces the record's own anchors and bends while
+  // focus is on. It is never saved — leaving focus drops `focusRoutes` and
+  // the arrow goes back to however the person had drawn it.
+  const diagramFlows = !focusOn ? flows : flows.map(f => {
+    const r = focusRoutes && focusRoutes[f.flow_id];
+    return Object.assign({}, f, r || null,
+      { __dim: focusMembers ? !focusMembers.flowIds.has(f.flow_id) : false });
+  });
+  // Tasks are filtered out rather than faded: a circle at six percent still
+  // occupies its parent's slot, so the ones that are left would be spaced
+  // around gaps they cannot see. Hiding them lets the rest close up.
+  const focusSysIds = focusMembers ? focusMembers.sysIds : null;
+  const focusFlowIds = focusMembers ? focusMembers.flowIds : null;
+  const diagramTasks = !showTasks ? [] : (!focusOn ? tasks : tasks.filter(t => (
+    t.anchor_kind === 'data_flow'
+      ? (focusFlowIds && focusFlowIds.has(t.anchor_id))
+      : (focusSysIds && focusSysIds.has(t.anchor_id))
+  )));
+  // Adding a task while a category is in focus offers only what is on screen.
+  // Attaching one to something invisible would leave the person looking for a
+  // circle that is not in this picture.
+  /* What the export calls this picture — in the dialog's title, the file
+     name, and the heading drawn into the file itself. All three read this
+     one value, because a file named for the category and headed with the
+     scenario would be two answers to the same question. */
+  /* What the focus bar says, computed once because two things say it: the
+     line beside the picker, and the app's live region. Built here rather
+     than in the JSX so the sentence a screen reader hears and the sentence
+     on screen cannot drift — the `useSort.toggle` reasoning, in a second
+     place. Null while nothing is focused, which is also "nothing to say". */
+  const focusNote = !focusCategory ? null
+    : focusEmpty
+      ? `Nothing is tagged ${focusCategory.category_name.toLowerCase()} yet. `
+        + 'Open a system or a data flow and add the category to it.'
+      : focusPhase === 'on'
+        ? `${plural(focusMembers.sysIds.size, 'system')} and `
+          + `${plural(focusMembers.flowIds.size, 'flow')} carry `
+          + `${focusCategory.category_name.toLowerCase()} data. `
+          + 'Layout is read-only here.'
+          + (focusCyclic
+              ? ' Some of these flows form a loop, so the left-to-right '
+                + 'order is approximate.'
+              : '')
+        : 'Laying out\u2026';
+
+  /* Announce it, because the layout settling is a change a sighted person
+     watches happen and a screen reader user is told nothing about.
+
+     Keyed on the sentence itself rather than on the phase, so the
+     intermediate "Laying out…" is announced once and the settled count once,
+     and a re-render in between says nothing. Clearing the category announces
+     too — which is the thing a live region rendered inside
+     `{focusCategory && …}` could not do, since it stops existing at exactly
+     that moment. */
+  const spokenNote = useRef(null);
+  useEffect(() => {
+    const say = focusNote === null ? (spokenNote.current === null ? null
+                                     : 'Showing all data.')
+                                  : focusNote;
+    if (say === null || say === spokenNote.current) return;
+    spokenNote.current = focusNote;
+    announce(say);
+  }, [focusNote]);
+
+  const exportViewName = focusCategory
+    ? `${scenarioLabel(scenario)} — ${focusCategory.category_name}`
+    : scenarioLabel(scenario);
+  const taskPickSystems = focusOn && focusSysIds
+    ? systems.filter(s => focusSysIds.has(s.system_id)) : systems;
+  const taskPickFlows = focusOn && focusFlowIds
+    ? flows.filter(f => focusFlowIds.has(f.flow_id)) : flows;
 
   const loadScenarios = useCallback(() => (
     api.get('/api/scenarios').then(list => { setScenarios(list); return list; })
@@ -12020,6 +13053,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
     api.get('/api/notifications').then(d => setAlerts(d.unseen || [])).catch(() => {});
     loadSystemTypes();
     loadTaskTypes();
+    loadFocusCats();
     loadFieldDefs();
   }, []);
 
@@ -12040,6 +13074,12 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
   // and not re-read per view: the same list applies in every scenario.
   const loadTaskTypes = useCallback(() => {
     api.get('/api/task-types').then(d => setTaskTypes(d.types || [])).catch(() => {});
+  }, []);
+
+  // The category list comes from the server.
+  const loadFocusCats = useCallback(() => {
+    api.get('/api/focus-categories')
+      .then(d => setFocusCats(d.categories || [])).catch(() => {});
   }, []);
 
   const loadSystemTypes = useCallback(() => {
@@ -12430,6 +13470,69 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
           <span style={{flex:1}}>{notice.message}</span>
           <button className="panel-close" onClick={()=>setNotice(null)} aria-label="Close">&times;</button>
         </div>}
+        {/* The focus bar, on the diagram in a scenario as well as on Current
+            Architecture. It was gated to Current Architecture while this was
+            a prototype, on the grounds that scenario hide/unhide already
+            answers "show me less" inside a plan. Ben's call, December 2026,
+            was to enable it, and the two are not the same question: hiding
+            is a stored, shared, audited statement about what the plan is
+            ABOUT, while focus is a transient lens one viewer looks through.
+            "Show me the graduation part of this plan" is exactly what
+            somebody reviewing a scenario asks.
+
+            **Focus filters what is already visible; it never un-hides.**
+            That rule needs no code, and that is the point: a hidden record
+            is simply not in `systems` or `flows` unless the person turned
+            on Show hidden, in which case they asked for it and focus should
+            treat it like any other record. Anything that made focus read
+            `is_hidden` itself would be a second place deciding what the
+            diagram shows, and the two would disagree. */}
+        {/* Nothing is seeded (see `app.py`), so a fresh deployment has no
+            categories at all — and a picker whose only entry is "All data",
+            over a diagram there is nothing to focus, is a control that
+            explains nothing and can do nothing. The bar appears once a
+            SuperAdmin has added one. The empty state lives in Preferences,
+            where it can say what to do about it; a disabled dropdown on the
+            diagram could only say that something is missing. */}
+        {view === 'diagram' && focusCats.length > 0 && (
+          <div className="focus-bar">
+            <label className="focus-label" htmlFor="focus-category">
+              Focus on a category:
+            </label>
+            {/* Combo rather than chips: a real deployment has dozens of
+                categories, and Combo already solves the long list — it
+                filters as you type and opens showing everything whatever
+                is currently selected. */}
+            <div className="focus-select">
+              <Combo id="focus-category" value={focusCat || ''}
+                     onChange={(v) => setFocusCat(v || null)}
+                     placeholder="All data"
+                     options={[{ value: '', label: 'All data', hint: true }].concat(
+                       focusCats.map(c => ({ value: c.category_name, label: c.category_name })))} />
+            </div>
+            {/* Plain text, deliberately NOT its own live region. It carried
+                `role="status" aria-live="polite"` and announced nothing,
+                because it renders only once a category is chosen — so the
+                region came into existence together with its first message,
+                which is the exact failure `LiveRegion` above is written up
+                for. Measured rather than reasoned about: with "All data"
+                selected, `document.querySelector('.focus-note')` was null.
+
+                The announcement goes through `announce()` instead, from the
+                effect, where it can also fire when the category is cleared —
+                something a region tied to `focusCategory` could never do,
+                since it is unmounted at that moment. */}
+            {focusCategory && (
+              <span className="focus-note">{focusNote}</span>
+            )}
+            <span className="focus-spacer" />
+            <label className="check-inline focus-tasks">
+              <input type="checkbox" checked={showTasks}
+                     onChange={(e) => setShowTasks(e.target.checked)} />
+              Show tasks
+            </label>
+          </div>
+        )}
         {STATS_BAR_VIEWS.includes(view) &&
         <div className="stats-bar">
           {view==='schema' ? <>
@@ -12452,9 +13555,13 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
               That is exactly what happened to Tasks in 0.7.0: the button was
               written correctly and never rendered. Add a view there first. */}
           <div className="stats-actions">
-          {canEditHere && (view==='diagram'||view==='systems') &&
+          {/* Add System and Add Flow go while a category is in
+              focus — the layout is computed, so a box placed into it would
+              be moved out from under whoever placed it. Add Task stays,
+              because a task belongs to a flow rather than to a position. */}
+          {canEditHere && !focusOn && (view==='diagram'||view==='systems') &&
             <button className="btn btn-primary" onClick={()=>setShowAddSystem(true)}>+ Add System</button>}
-          {canEditHere && (view==='diagram'||view==='flows') &&
+          {canEditHere && !focusOn && (view==='diagram'||view==='flows') &&
             <button className="btn btn-primary" onClick={()=>setShowAddFlow(true)}>+ Add Flow</button>}
           {canEditHere && view==='contributors' &&
             <button className="btn btn-primary" onClick={openAddContributor}>+ Add Contributor</button>}
@@ -12505,15 +13612,17 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
           </div>
         </div>}
         <div className="content-area">
-          {view==='diagram' && <DiagramCanvas systems={systems} flows={flows} selected={selected}
+          {view==='diagram' && <DiagramCanvas systems={diagramSystems} flows={diagramFlows} selected={selected}
             onSelectSystem={selectSystem} onSelectFlow={selectFlow} onUpdatePosition={updatePosition}
-            onDrill={drillIntoSchema} canEdit={canEditHere} systemTypes={systemTypes}
+            onDrill={drillIntoSchema} canEdit={canEditHere && !focusOn} systemTypes={systemTypes}
             onUpdateRoute={updateRoute}
-            tasks={tasks} onSelectTask={selectTask}
+            tasks={diagramTasks} onSelectTask={selectTask}
             onUpdateTaskPosition={updateTaskPosition}
             inScenario={inScenario} zoom={diagramZoom} setZoom={setDiagramZoom}
+            fitSignal={fitSignal}
             exportTitle={appTitle}
-            exportScenario={scenarioLabel(scenario)} exportRef={diagramExport}
+            exportScenario={exportViewName}
+            exportRef={diagramExport}
             panelOpen={!!detailData} onDismissPanel={closeDetail} />}
           {view==='schema' && <SchemaCanvas tables={schemaTables} selected={selected} onSelectTable={selectSchemaTable} onSelectColumn={selectSchemaColumn} onUpdatePosition={updateSchemaPosition} canEdit={canEditHere}
             zoom={schemaZoom} setZoom={setSchemaZoom} />}
@@ -12526,6 +13635,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
           {view==='preferences' && isSuper && <PreferencesScreen notify={notify} roles={ROLE_ORDER}
               onSaved={onSettingsChanged} onTypesChanged={loadSystemTypes}
               onTaskTypesChanged={loadTaskTypes}
+              onFocusCatsChanged={loadFocusCats}
               onDefinitionsChanged={loadFieldDefs} />}
           {view==='audit' && isSuper && <AuditScreen notify={notify} />}
           {view==='releases' && <ReleasesScreen canEdit={isSuper} notify={notify}
@@ -12536,7 +13646,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
                          onDelete={deleteRecord} onRetire={retireRecord}
                          fieldMeta={fieldMeta}
                          systems={systems} flows={flows} taskTypes={taskTypes}
-                         tasks={tasks}
+                         tasks={tasks} focusCats={focusCats}
                          onCopyTask={copyTask}
                          onDrill={drillIntoSchema} canEdit={canEditHere}
                          inScenario={inScenario} onSetHidden={setRecordsHidden}
@@ -12569,7 +13679,7 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
                                                  onSave={addContributor}
                                                  pickableUsers={pickableUsers} />}
       {showAddTask && <AddTaskModal onClose={()=>setShowAddTask(false)} onSave={addTask}
-                                   systems={systems} flows={flows} inScenario={inScenario}
+                                   systems={taskPickSystems} flows={taskPickFlows} inScenario={inScenario}
                                    contributors={contributors} taskTypes={taskTypes}
                                    allTasks={tasks} />}
       {confirmUnhide && <ConfirmDialog
@@ -12596,8 +13706,8 @@ function App({ user, settings, onSignOut, onSettingsChanged }) {
       )}
       {showExport && (
         <ExportModal
-          defaultName={exportFilename(appTitle, scenarioLabel(scenario))}
-          viewName={scenarioLabel(scenario)}
+          defaultName={exportFilename(appTitle, exportViewName)}
+          viewName={exportViewName}
           onExport={(fmt, name, done) => {
             const api2 = diagramExport.current;
             if (!api2) { done('The diagram is not open.'); return; }

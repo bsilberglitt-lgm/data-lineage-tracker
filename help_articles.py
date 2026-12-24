@@ -269,6 +269,95 @@ audit log — it changes how the diagram reads, not what the data flow is.
 A system with a mapped database schema shows a small **SCHEMA** tag. Click it,
 or double-click the box, to open the schema drill-down, where you can see every
 table and field and set governance at either level.
+
+## Following one subject through
+
+**Focus on a category** above the diagram narrows it to the systems and flows
+carrying a subject you care about. See *Focusing the diagram on a category*.
+""",
+    },
+    {
+        "id": "focus-categories",
+        "title": "Focusing the diagram on a category",
+        "summary": "Tagging systems and flows with one or more data categories, then "
+                   "narrowing the diagram to a single category pipeline, "
+                   "laid out in lineage order.",
+        "screens": ["diagram", "systems", "flows", "preferences"],
+        "min_role": permissions.VIEWER,
+        "keywords": ["focus", "category", "categories", "tag", "tags", "lens",
+                     "subject", "domain", "pipeline", "narrow", "filter",
+                     "declutter", "lineage order", "left to right"],
+        "body": """\
+A full diagram shows everything in the ecosystem. **Focus categories** let you
+label the systems and data flows that belong to one subject \u2014 graduation
+data, attendance, and whatever else your work is organized around \u2014 and
+then look at only those. This makes it easier to follow the path of a specific
+category of data, especially if you also want to review the status of all the
+tasks associated with that category.
+
+## Focusing
+
+Above the diagram, choose a category from **Focus on a category**. That option
+does not appear until a SuperAdmin has added some categories. Four things
+happen:
+
+* The systems and flows carrying that category are **laid out left to right in
+  lineage order**, sources on the left and whatever consumes them on the right,
+  so the path is clear.
+* Everything else **fades into the background**.
+* A line under the bar says **how many systems and flows** the category covers.
+* If tasks have been added anywhere on this pipeline, **they appear by
+  default**. Uncheck **Show tasks** to hide them.
+
+The systems a tagged flow connects come along as well, whether or not anybody
+tagged them. A store that a tagged pipeline feeds is part of that pipeline.
+
+Choose **All data** to leave focus.
+
+## Nothing is saved (except for changes to tasks)
+
+Focus is meant for reviewing a pipeline rather than editing one. The computed
+layout is temporary: leaving focus returns every box and arrow to exactly where
+somebody drew it. That is why **Add System** and **Add Flow** disappear while a
+category is focused. **Add Task** remains, because this narrower view is an
+easier place to manage and create the tasks associated with that category.
+
+## Focusing within a scenario
+
+Scenarios allow you to hide records. Focus works on what the diagram is already
+showing, so **anything hidden stays hidden** while a category is focused. If
+something you expected is missing, check **Show hidden items** to view it.
+
+## Tagging a record
+
+Open a system or data flow, choose **Edit**, and use **Focus Categories**. A
+record can carry as many as it needs \u2014 a student information system that
+feeds both graduation reporting and attendance belongs to both.
+
+Tagging is an ordinary edit: it is recorded in the audit trail, and inside a
+scenario it marks the record as modified, the same as any other change.
+
+## If the diagram cannot be laid out in order
+
+Some architectures genuinely loop \u2014 a store that writes back to something
+upstream of itself. No left-to-right order can be honest about that, so the bar
+says the order is approximate rather than drawing one that is not true.
+
+## Keeping the list of categories
+
+**Preferences \u2192 Focus Categories**, for a SuperAdmin \u2014 the panel
+below the password rules, beside System Types and Task Types.
+
+* **Renaming** a category makes the change on every record currently carrying
+  that category name.
+* **Removing** one is refused while any record still carries it. Take the
+  category off those records first.
+* Until somebody adds a category, the focus bar does not appear at all.
+
+Focus Categories is a field like any other: it can be given a definition that
+appears beside it, and switched off for a record type your department does not
+tag. See *Explaining what a field means* and *Switching off fields you do not
+use*.
 """,
     },
     {
@@ -1182,7 +1271,8 @@ details panel and the Add window.
 ## Switching one off
 
 **Preferences → General → Field definitions.** Choose the field, then check
-**Do not use this field**. It takes effect immediately.
+**Do not use this field on [record type] records**. It takes effect
+immediately.
 
 ## What happens to anything already recorded
 
@@ -1197,10 +1287,12 @@ wrong rather than because the field is irrelevant, clear the values first.
 
 ## One record type at a time
 
-Eleven fields appear on more than one kind of record — *Data Steward* is on systems, data flows and data elements. A
-department might record *Data Standards* on data flows and never on systems, so
-turning it off is **not shared across record types, even when definitions might
-be**.
+Twelve fields appear on more than one kind of record — *Data Steward* is on
+systems, data flows and data elements. A department might record *Data
+Standards* on data flows and never on systems, so turning it off is **not
+shared across record types, even when definitions might be**. So switching
+*Focus Categories* off for systems leaves it on data flows. If you want it
+gone from both, switch it off in both places.
 
 ## Fields you cannot switch off
 
@@ -1256,7 +1348,7 @@ To remove one, clear the box and save, or use **Remove definition**.
 ## One definition across record types
 
 Some fields exist on more than one kind of record. **Data Steward** is a field
-on systems, data flows and data elements; eleven fields are like this.
+on systems, data flows and data elements; twelve fields are like this.
 
 When you pick one of those, there is a check box: **use one definition
 everywhere this field appears**. Check it and you are editing a single shared

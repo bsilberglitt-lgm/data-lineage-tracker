@@ -120,8 +120,19 @@ SECTION_TOKEN = "@@SECTION@@"
 # six fields, Data Steward among them, were silently absent from the catalog
 # and so could not be given a definition. Anything else carrying a `label=` is
 # now reported rather than skipped; see `unknown_field_components`.
-EDIT_COMPONENTS = ("EditField", "ContributorSelect", "SystemSelect")
-READ_COMPONENTS = ("ReadField", "ContributorField", "SystemField")
+#
+# `CategoryChips` and `CategoryChipsRead` are the same pair for focus
+# categories. That field is not a column any more — the tags are rows in
+# `focus_category_link` since migration 0027 — but `focus_categories` is still
+# the key the API payload carries, so it is the name hiding and definitions
+# resolve against, exactly like a real one. The read half exists so that a
+# definition written for it appears in the read view as well: a hand-written
+# read row draws no `FieldInfo`, which is the gap recorded under "Not yet
+# built" for six other rows.
+EDIT_COMPONENTS = ("EditField", "ContributorSelect", "SystemSelect",
+                   "CategoryChips")
+READ_COMPONENTS = ("ReadField", "ContributorField", "SystemField",
+                   "CategoryChipsRead")
 
 # The Add windows. `ReqField` is the required variant, and that is where
 # required-ness is read from — a field drawn with it cannot be hidden, because

@@ -8,7 +8,7 @@ Built for the **Maine Department of Education** and shared in the hope that it
 is useful to other state agencies and school districts with the same problem.
 MIT licensed.
 
-**Status: beta (0.9.x).** In production use at one agency. The schema is
+**Status: beta (0.11.x).** In production use at one agency. The schema is
 stable and migrations run automatically, but the version stays on `0.x` because
 the feature set is still moving.
 
@@ -37,11 +37,18 @@ and pan, and export as SVG, PNG or JPG — or print to PDF. Positions are saved.
 **Catalogs.** Systems, data flows, and a data elements glossary with PII and
 FERPA classification. Click any row for the full record.
 
+**Focus categories.** Label systems and flows with the subject they serve, then
+narrow the diagram to one of them: the tagged records are laid out left to
+right in lineage order and everything else fades back, so a single pipeline can
+be followed end to end. It is a lens rather than an edit — nothing is saved, and
+leaving focus restores the layout somebody drew.
+
 **Accounts and access.** Four roles, server-enforced on every request, with an
 append-only audit trail. Optional two-factor authentication — an authenticator
 app or an emailed code — which a SuperAdmin can require for everybody, with
 recovery codes and revocable remembered devices. Self-service password reset
-by email.
+by email, and a profile picture anyone can set for themselves, cropped in the
+browser.
 
 **Governance inheritance.** A data element takes its owner and steward from the
 system or flow that carries it unless it overrides them, so accountability is
@@ -76,7 +83,7 @@ an individual update, which writes a new entry rather than erasing one.
 **Make it your own.** Your logo in one of four positions, your own definitions
 for any field, fields you do not use switched off per record type (never
 deleting the stored value), your own system types and colors, and a built-in
-help panel with fourteen articles.
+help panel with seventeen articles.
 
 **Self-service password reset**, by SMTP or Resend, with the credential read
 from the environment or a mounted secret file. Off until both the setting and a
@@ -160,7 +167,8 @@ find out what the documentation assumes.
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Changing the code |
 | [`SCENARIOS.md`](SCENARIOS.md) | How scenario planning is designed |
 | [`ACCESSIBILITY.md`](ACCESSIBILITY.md) | WCAG 2.1 AA measurements — contrast, keyboard operability, screen reader support — and the known gaps |
-| [`vpat/`](vpat/) | The accessibility evaluation behind that report: findings, how each was measured, and the remediation plan |
+| [`vpat/ACR-0.11.0.md`](vpat/ACR-0.11.0.md) | **Accessibility Conformance Report** (VPAT® 2.5Rev, International Edition) — the formal statement against WCAG 2.2, Revised Section 508 and EN 301 549, for a procurement or legal review. A Word copy sits beside it |
+| [`vpat/`](vpat/) | The evaluation behind that report: findings, how each was measured, and the remediation plan |
 | [`CLAUDE.md`](CLAUDE.md) | The engineering journal — every rule, with the bug that produced it |
 | [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) | How a release is done |
 | [`backup/README.md`](backup/README.md) | The nightly backup job and the restore procedure |

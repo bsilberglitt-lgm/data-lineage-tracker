@@ -220,9 +220,12 @@ into the wrong group is how one ended up running after step 2.
   ./tools/run_geometry_tests.sh
   ```
 
-  Runs all five geometry suites in Docker, which you already have for local
-  development, so **Node does not need to be installed on your Mac**. Expect
-  five `== tools/tests/...` blocks and `All geometry suites passed.`
+  Runs every suite named in `SUITES` in Docker, which you already have for
+  local development, so **Node does not need to be installed on your Mac**.
+  Expect one `== tools/tests/...` block per suite — eight at 0.12.0 — and
+  `All geometry suites passed.` The count is worth reading rather than
+  skimming: a suite removed from `SUITES` stops running silently, which is the
+  failure that list is written out by hand to prevent.
 
   If you do happen to have Node, `node tools/tests/t_align.js` and friends run
   the same files directly and are quicker. `node: command not found` just means
@@ -268,6 +271,7 @@ into the wrong group is how one ended up running after step 2.
   quietly undo an earlier one:
 
   ```bash
+  python3 tools/tests/t_focuscat.py --email <your email>   # 0.12.0 — focus categories
   python3 tools/tests/t_2fa.py --email <your email>        # 0.10.0 — two-factor
   python3 tools/tests/t_avatar.py --email <your email>     # 0.10.0 — profile pictures
   EMAIL_SINK_PATH=.mail-test.jsonl EMAIL_SINK_CONFIRM=discard-all-mail \
@@ -786,6 +790,24 @@ does, and is the only one that can find what the others cannot.
   finds a defect of the shape 0.11.0 fixed: a sign-in error that began
   speaking and was cut off by the press that triggered it. Nothing else in this
   checklist, and nothing automated, can see that.
+
+### Focus categories (added in 0.12.0)
+
+- [ ] **(you)** **Focus the diagram on a category**, in Current Architecture
+  and again inside a scenario. The tagged systems and flows lay out left to
+  right, everything else fades, and the line under the bar reports a count
+  that matches what you can see.
+- [ ] **(you)** **Leave focus and confirm the layout came back** exactly as
+  you had drawn it. Nothing about the focused layout is saved, so a box that
+  stayed where the computed layout put it is a real defect.
+- [ ] **(you)** **With a category focused inside a scenario, toggle Show
+  hidden items both ways.** Hidden records must stay hidden under focus, and
+  neither toggle may blank the page — that specific crash is what
+  `t_focuslayout.js` exists to prevent, and it is invisible to every other
+  check here.
+- [ ] **(you)** **Rename a category that is in use**, and confirm every record
+  still carries it. Then try to **remove one that is in use** and confirm the
+  refusal names how many records hold it.
 
 Finally:
 

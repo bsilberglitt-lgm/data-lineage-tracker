@@ -135,9 +135,11 @@ change, click through the part you touched.
 ./tools/run_geometry_tests.sh    # in Docker; no local Node needed
 ```
 
-Seven suites covering the pure functions behind the diagram and the avatar cropper — alignment
-snapping, where a task's circle sits, where a flow's label sits, the generated
-flow name, which color a task takes, and which view an API request is about.
+Eight suites covering the pure functions behind the diagram and the avatar
+cropper — alignment snapping, where a task's circle sits, where a flow's label
+sits, the generated flow name, which color a task takes, which view an API
+request is about, and which records a focus category covers and where the
+computed layout puts them.
 
 Its `SUITES` list is **written out rather than globbed, on purpose**: a new
 suite has to be added there deliberately, because a suite that silently stops

@@ -229,6 +229,38 @@ sit there was removed for being illegible at the zoom levels people actually
 use. If a mark cannot be read at 0.5x the answer is a larger circle, not a
 cleverer glyph.
 
+## 1d. Category focus mode (v0.12.0)
+
+The focus bar and the category chips. Computed over every pair rather than
+inferred from the lightest, which is the mistake this document records twice
+already.
+
+| Pair | Ratio | Needs | |
+|---|---|---|---|
+| Bar label `#1B3A5C` on `#eef4fb` | 10.50:1 | 4.5:1 | pass |
+| Note text `#4a5764` on `#eef4fb` | 6.68:1 | 4.5:1 | pass |
+| "Show tasks" `#1B3A5C` on `#eef4fb` | 10.50:1 | 4.5:1 | pass |
+| Chip text `#1B3A5C` on `#e8eef5` | 9.95:1 | 4.5:1 | pass |
+| Remove glyph, hover `#1B3A5C` on `#c9d9e8` | 8.07:1 | 4.5:1 | pass |
+| Chip text in the flyout, on white | 11.63:1 | 4.5:1 | pass |
+
+**Two boundaries come in under 3:1 and neither is a 1.4.11 failure**, which is
+worth stating precisely rather than reporting as a pass or as a failure:
+
+- The focus bar's bottom border, `#cddcec` on white, is **1.40:1**. It
+  separates a region from the content below it. A region is not a user
+  interface component, and every control inside it carries its own boundary.
+- A chip's outline, `#b7c9db` on white, is **1.69:1**, and its fill is only
+  1.11:1 against the white flyout. 1.4.11 covers boundaries *needed to
+  identify a control*; a chip is a value, and the value is its text at
+  9.95:1. The remove button inside it has no border at all by design and is
+  perceived by its glyph, the same way a text link is.
+
+**So in the read view a chip reads as plain text with a faint outline rather
+than as a chip.** That was measured and put to Ben in December 2026; his
+answer was that it is fine. Recorded because it looks like an oversight to
+anyone who measures it later, and it is a decision.
+
 ## 2. Color blindness
 
 Source-blue and Destination-green were checked under simulated deuteranopia

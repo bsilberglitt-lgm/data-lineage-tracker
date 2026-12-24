@@ -33,9 +33,12 @@ it, and they are kept so the same bug cannot come back quietly:
 | `t_avatar.py` | Profile pictures: the type taken from the bytes and not the filename, an SVG called .png refused, both caps, the existing picture surviving a refusal, the digest in the payload but never the image, a session required unlike the logo, and removal told apart from nothing-to-remove |
 | `t_2fa.py` | Two-factor authentication: enrollment only completing once a code is proved, a password buying a challenge rather than a session, the attempt cap, recovery codes used once and earning no remembered device, devices revoked by hand and by a password change, forced enrollment, and an administrator's reset stopping at somebody who outranks them |
 | `t_scopedurl.js` | Which view an API request is about: the scenario parameter never duplicated, and the explicit opt-out actually honored at its call site |
+| `t_focuscat.py` | Focus categories: the list a SuperAdmin maintains (a comma in a name now allowed, a duplicate refused, deleting one that is in use refused and counted), tagging a system and a flow, an unknown category refused with a 400 naming it rather than dropped, a rename carrying its links, a tag-only edit marking a scenario record Modified, and — the reason it exists — reading the links back off a real scenario **clone**. A category stopped being a column in 0027, so a copy no longer carries it for free, and a copy path that forgot would arrive untagged with nothing erroring. Purges its categories off every view before deleting them, because a scenario delete is a *soft* delete and its copied rows keep the tag |
+| `t_focuslayout.js` | Category focus mode: who is in a category, the layering and the crossing sweeps, and above all that **the member set is a subset of what is drawn**. Hiding a system in a scenario does not hide the flows touching it, so a visible tagged flow could name a system the browser never received — and the layout keyed its maps off the systems it had while filtering edges against the caller's set, so one `.push` on undefined blanked the page. Both halves of that fix are checked, because either is undoable on its own. Also that a loop is reported rather than laid out in silence, and that the export strips faded records by class rather than by reading an opacity value back |
+| `t_genschema.py` | The harness schema generator: both quote styles read, string defaults surviving with their SQL quoting, `drop_column` and relaxed nullability rewriting earlier CREATEs, REFERENCES emitted, and the guards that refuse what it cannot translate. Ends with a pass over the real migrations, because fixtures prove the rules and only the real ones prove the schema this project runs on |
 
-Several need no running server. `t_publish.py` and `t_migration_0010.py` drive
-the code directly rather than the HTTP API; the JavaScript suites read geometry,
+Several need no running server. `t_publish.py`, `t_migration_0010.py` and
+`t_genschema.py` drive the code directly rather than the HTTP API; the JavaScript suites read geometry,
 naming and scoping rules straight out of `index.html` and replay them in Node,
 which is the only way to exercise browser-only logic here.
 
@@ -50,9 +53,23 @@ extracting DDL from the migrations, so a migration that only moves *data* is
 invisible to it. That suite runs the migration's real SQL against SQLite with a
 stub `op`, which is as close as the sandbox gets.
 
+`t_genschema.py` covers the other half of that arrangement: the extraction
+itself. It is the one suite that tests a tool rather than the application, and
+it exists because the generator's failures are invisible by construction —
+anything it cannot translate is simply **absent** from the harness, so the
+damage surfaces later as some unrelated suite reporting "no such table" or "no
+such column". Four such gaps are recorded in CLAUDE.md and three more were
+found in one afternoon, including one introduced while fixing the other two:
+making the name matching accept single quotes silently dropped every *string*
+default in the schema, while numeric defaults kept working. That is why the
+suite ends by reading the real migrations and spot-checking fragments that have
+actually broken, and why each of its checks was proved able to fail before it
+was believed.
+
     node tools/tests/t_autoname.js
     node tools/tests/t_labelpos.js
     python3 tools/tests/t_migration_0010.py
+    python3 tools/tests/t_genschema.py
 
     PYTHONPATH=/tmp/h2/fakelibs FAKE_SQLITE=/tmp/h2/test.db \
       DATABASE_URL=postgresql://fake/fake python3 tools/tests/t_publish.py

@@ -201,6 +201,11 @@ For a SuperAdmin, in **Preferences**:
   separate setting, off by default and needing mail to work.
 - **System types and their colors** are configured here too. The palette has
   been measured for contrast; prefer it to arbitrary colors.
+- **Focus categories**, the subjects you want to be able to narrow the diagram
+  to. Nothing is seeded here on purpose, because the right list is particular
+  to a department — until you add one, the focus bar above the diagram does
+  not appear. Keep the list short: its value is that two people labeling the
+  same pipeline pick the same word.
 
 ---
 
@@ -208,8 +213,8 @@ For a SuperAdmin, in **Preferences**:
 
 **The help panel, on every screen.** It carries articles on the diagram, tasks,
 finding and editing records, governance and inheritance, database schemas,
-scenario planning (basics and a deep dive), accounts and roles and the audit
-log, and each of the Preferences features above.
+scenario planning (basics and a deep dive), focus categories, accounts and
+roles and the audit log, and each of the Preferences features above.
 
 A few habits worth forming early:
 

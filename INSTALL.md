@@ -235,7 +235,10 @@ telling you:
 2. **The example district is seeded**, but only into a database with no systems
    in it.
 3. Default preferences, release notes, field definitions and task types are
-   ensured — each additive, each safe to re-run.
+   ensured — each additive, each safe to re-run. The log also reports how many
+   **focus categories** this deployment has; none are seeded, because the
+   right list is particular to a department, and until a SuperAdmin adds one
+   the focus bar above the diagram does not appear.
 4. **The first SuperAdmin is created**, if no accounts exist.
 5. The server binds its port.
 

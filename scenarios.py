@@ -462,6 +462,25 @@ def _columns(conn, table):
     return [getattr(d, "name", None) or d[0] for d in cur.description]
 
 
+#: Record types that carry focus categories. A category lives in
+#: ``focus_category_link``, keyed on the record's identifier, so it is NOT in
+#: the row a copy duplicates — both copy paths below have to carry it across
+#: explicitly. Nothing errors if one of them is missed; the copy simply
+#: arrives untagged, which is why `t_focuscat.py` reads the links back off a
+#: clone rather than trusting this.
+FOCUS_TABLES = ("system", "data_flow")
+
+
+def copy_focus_links(conn, entity_type, src_id, dst_id):
+    """Give ``dst_id`` whatever focus categories ``src_id`` has."""
+    conn.execute(
+        """INSERT INTO focus_category_link
+             (entity_type, entity_id, category_name)
+           SELECT entity_type, ?, category_name FROM focus_category_link
+            WHERE entity_type=? AND entity_id=?""",
+        (dst_id, entity_type, src_id))
+
+
 def clone_into(conn, scenario_id, source_scenario_id=None):
     """Copy systems, data flows and their element links into a new scenario.
 
@@ -502,6 +521,8 @@ def clone_into(conn, scenario_id, source_scenario_id=None):
                 f"INSERT INTO {table} ({','.join(names)}) "
                 f"VALUES ({','.join('?' for _ in names)})",
                 tuple(row[c] for c in names))
+            # Not part of the row — see FOCUS_TABLES above.
+            copy_focus_links(conn, table, old_id, new_id)
         counts[table] = len(rows)
 
     # Repoint the copied flows at the copied systems. Any endpoint that was not
@@ -517,6 +538,10 @@ def clone_into(conn, scenario_id, source_scenario_id=None):
                 "UPDATE data_flow SET source_system_id=?, destination_system_id=? "
                 "WHERE flow_id=?", (src, dst, flow["flow_id"]))
         else:
+            conn.execute(
+                "DELETE FROM focus_category_link "
+                "WHERE entity_type='data_flow' AND entity_id=?",
+                (flow["flow_id"],))
             conn.execute("DELETE FROM data_flow WHERE flow_id=?", (flow["flow_id"],))
             orphaned += 1
     counts["data_flow"] -= orphaned
@@ -763,6 +788,11 @@ def fork_for_write(conn, table, pk, record_id, scenario_id):
         f"INSERT INTO {table} ({','.join(names)}) "
         f"VALUES ({','.join('?' for _ in names)})",
         tuple(new_row[c] for c in names))
+    # Focus categories do not live in the row, so the INSERT above does not
+    # carry them. Without this a system edited inside a scenario silently
+    # loses every tag the live one had, the moment it is first edited.
+    if table in FOCUS_TABLES:
+        copy_focus_links(conn, table, record_id, new_id)
     return new_id
 
 

@@ -165,11 +165,24 @@ st, systems = rq(boss, "GET", "/api/systems")
 sysrow = next(s for s in systems if s.get("system_type") != "Manual Entry")
 sid = sysrow["system_id"]
 keys = payload_keys("system")
+# Everything here is refused or coerced rather than stored as typed, so a
+# marker in it proves nothing and the write would simply fail. `SKIP` is a
+# hand-kept list tracking the payload, which is the drift this project keeps
+# recording — but the alternative, inferring "is this free text" from the
+# catalog, would need the catalog to carry a type it does not have.
+#
+# `focus_categories` joined it at 0.12.0. It is a list of names from a
+# controlled list, and an unknown one is refused with a 400 naming it, so the
+# sweep's marker took the whole PUT down with it: the suite reported sixteen
+# free-text fields "not stored" when the request had never been accepted.
+# A failure in a field sweep points at every field except the one that caused
+# it, which is what made this worth a comment rather than a quiet addition.
 SKIP = {"name", "system_type", "status", "environment", "data_classification",
         "access_method", "encryption_at_rest", "encryption_in_transit",
         "retention_schedule", "contains_pii", "ferpa_protected",
         "has_audit_trail", "target_system_id", "entry_type", "proposed",
-        "last_security_review", "data_steward_id", "owner_id"}
+        "last_security_review", "data_steward_id", "owner_id",
+        "focus_categories"}
 body = {k: sysrow.get(k) for k in keys}
 marker = "sentinel-0.5.2"
 touched = [k for k in keys if k not in SKIP]

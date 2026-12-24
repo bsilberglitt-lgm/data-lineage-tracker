@@ -975,7 +975,7 @@ def seed_db():
     now = datetime.datetime.now().isoformat()
 
     # Contributors. Role titles rather than invented people: a name in a seed
-    # is a name somebody has to recognise as fictional, and these records
+    # is a name somebody has to recognize as fictional, and these records
     # exist to show where governance accountability attaches, not to populate
     # a staff directory. Email and phone stay NULL for the same reason.
     conn.execute("""INSERT INTO contributor (contributor_id,name,title,organization_unit,email,phone,
@@ -1198,7 +1198,7 @@ def seed_db():
          "varchar(20)", None, 1, 1, "SYS-001",
          "Districts use this in their own reporting", "Confidential",
          "Interoperability standard",
-         "How a district recognises the record as theirs", "CON-001", "CON-002"),
+         "How a district recognizes the record as theirs", "CON-001", "CON-002"),
         ("DE-003", "Legal Last Name", "Surname, Family Name",
          "The student's legal last name as recorded by the enrolling district.",
          "varchar(60)", None, 1, 1, "SYS-001", None, "Confidential",
@@ -2218,9 +2218,6 @@ SEED_RELEASES = [
 * Turning your own second factor off asks for your password again.
 * An administrator can clear somebody's second factor, if needed.
 """),
-    # DRAFT (is_published = 0) until Ben has reviewed the wording. A draft is
-    # owned by the code and re-seeded on every start, so edit it here rather
-    # than in the app.
     ("0.11.0", "Keyboard and screen reader support", None, 1, 2200, """\
 ## Fixes
 
@@ -2256,6 +2253,35 @@ SEED_RELEASES = [
   the content takes the full width \u2014 useful on a tablet held in portrait, or
   beside another window.
 """),
+    ("0.12.0", "Focus the diagram on a category", None, 1, 2300, """\
+## Fixes
+
+* The checkbox for switching a field off now names the record type it applies
+  to, so turning a field off for systems no longer reads as though it should
+  have removed it from data flows as well.
+* Screen readers now say which row an Edit or Remove button belongs to in the
+  System Types and Task Types lists.
+
+## Focus the diagram on a category
+
+* Tag a system or data flow with one or more focus categories \u2014 whatever
+  your work is organized around, such as graduation data or educator
+  reporting.
+* Choose a category above the diagram and the systems and flows carrying it
+  are laid out left to right in lineage order with everything else faded
+  back, so one pipeline can be followed end to end.
+* The systems a tagged flow connects come along too, whether or not anybody
+  tagged them.
+* Focus is a view rather than an edit: nothing is saved, and leaving it
+  returns every box and arrow to where you drew it.
+* Focus narrows what is already on the diagram, so records hidden in a
+  scenario stay hidden.
+* A SuperAdmin keeps the list of categories in Preferences. Renaming one
+  keeps it on every record that carries it, and a category still in use
+  cannot be removed.
+* Focus Categories can be given a definition and switched off per record
+  type, like any other field.
+"""),
 ]
 
 
@@ -2268,6 +2294,212 @@ def get_system_types(conn=None):
     if own:
         conn.close()
     return rows_to_list(rows)
+
+
+# ---------------------------------------------------------------------------
+# Focus categories. See migrations 0026 and 0027.
+# ---------------------------------------------------------------------------
+
+# Deliberately no seeded categories. Ben's call, December 2026, and the
+# reasoning is the one `TASK_TYPE_OTHER` already records: `ensure_*` seeds
+# only an EMPTY table, so a shipped row appears on new installations and
+# never on an existing one — a split nobody notices until somebody asks why
+# they cannot see what the documentation describes.
+#
+# The sharper reason here is that any list we could ship would be wrong. The
+# four this was prototyped with — Assessment, Graduation, Educator and
+# staffing, Funding — are K-12 reporting domains, and `README.md` claims this
+# tool is domain neutral. Shipping them would make that claim false on first
+# run for a transit agency or a health department, and "delete these four and
+# write your own" is a worse first five minutes than an empty list with a
+# sentence saying what to put in it.
+#
+# Deployments that already hold categories keep them: nothing here deletes.
+
+# The two record types a category can be attached to, and the column holding
+# the identifier the link table stores. Written out rather than derived,
+# because widening this is a decision: a third entity type needs the scenario
+# copy to carry its links as well (see `clone_into` and `fork_for_write`).
+FOCUS_ENTITIES = (("system", "system_id"), ("data_flow", "flow_id"))
+
+
+def get_focus_categories(conn=None):
+    """The configured focus categories, in display order."""
+    own = conn is None
+    conn = conn or get_db()
+    rows = conn.execute(
+        "SELECT * FROM focus_category ORDER BY sort_order, category_name"
+    ).fetchall()
+    if own:
+        conn.close()
+    return rows_to_list(rows)
+
+
+def focus_category_count(conn=None):
+    """How many categories this deployment has.
+
+    There is no `ensure_focus_categories`: nothing is seeded, for the reason
+    written out at the top of this section. This is what replaced it — the
+    startup line exists so that an empty list is visible in the log as a fact
+    rather than as an absence, which is the distinction the whole
+    empty-result-versus-result-of-empty problem keeps turning on.
+    """
+    own = conn is None
+    conn = conn or get_db()
+    try:
+        return conn.execute(
+            "SELECT COUNT(*) FROM focus_category").fetchone()[0]
+    finally:
+        if own:
+            conn.close()
+
+
+def focus_links_for(conn, entity_type, ids):
+    """Categories for a batch of records: ``{entity_id: [name, ...]}``.
+
+    One query for the whole list rather than one per record, because the
+    catalog reads every system on the diagram at once. Records with no
+    categories are absent from the result; callers default to ``[]``.
+    """
+    ids = [i for i in (ids or []) if i]
+    if not ids:
+        return {}
+    marks = ",".join("?" for _ in ids)
+    rows = conn.execute(
+        f"""SELECT entity_id, category_name FROM focus_category_link
+             WHERE entity_type=? AND entity_id IN ({marks})
+             ORDER BY category_name""",
+        (entity_type,) + tuple(ids)).fetchall()
+    out = {}
+    for r in rows:
+        out.setdefault(r["entity_id"], []).append(r["category_name"])
+    return out
+
+
+def focus_links_of(conn, entity_type, entity_id):
+    """The categories on one record, as a list."""
+    return focus_links_for(conn, entity_type, [entity_id]).get(entity_id, [])
+
+
+def clean_focus_names(names):
+    """`names` de-duplicated and trimmed, order preserved."""
+    out, seen = [], set()
+    for n in (names or []):
+        n = str(n or "").strip()
+        if n and n not in seen:
+            seen.add(n)
+            out.append(n)
+    return out
+
+
+def check_focus_categories(conn, names):
+    """A refusal sentence for any category that does not exist, else None.
+
+    Called *before* the insert or update rather than after, so a bad name
+    refuses the request without a row having been written and rolled back.
+    `set_focus_links` raises on the same condition as a backstop, for a
+    caller that forgets.
+    """
+    names = clean_focus_names(names)
+    if not names:
+        return None
+    marks = ",".join("?" for _ in names)
+    known = {r[0] for r in conn.execute(
+        f"SELECT category_name FROM focus_category "
+        f"WHERE category_name IN ({marks})", tuple(names)).fetchall()}
+    missing = [n for n in names if n not in known]
+    if missing:
+        return ("Unknown focus category: " + ", ".join(missing) +
+                ". Add it in Preferences first.")
+    return None
+
+
+def set_focus_links(conn, entity_type, entity_id, names):
+    """Replace a record's categories with `names`.
+
+    Replaced wholesale rather than diffed, for the same reason a task's
+    subtasks are: this is a set somebody edits as a set, and the rows carry
+    nothing of their own that a diff would preserve.
+
+    An unknown category is **refused**, not dropped. A silently ignored name
+    is the silently-unsaveable-field shape this project keeps finding, and
+    here it would also leave the person believing a tag had been applied.
+    """
+    clean = clean_focus_names(names)
+    if clean:
+        marks = ",".join("?" for _ in clean)
+        known = {r[0] for r in conn.execute(
+            f"SELECT category_name FROM focus_category "
+            f"WHERE category_name IN ({marks})", tuple(clean)).fetchall()}
+        missing = [n for n in clean if n not in known]
+        if missing:
+            raise ValueError(
+                "Unknown focus category: " + ", ".join(sorted(missing)))
+    conn.execute(
+        "DELETE FROM focus_category_link WHERE entity_type=? AND entity_id=?",
+        (entity_type, entity_id))
+    for n in clean:
+        conn.execute(
+            """INSERT INTO focus_category_link
+                 (entity_type, entity_id, category_name) VALUES (?,?,?)""",
+            (entity_type, entity_id, n))
+    return clean
+
+
+def drop_focus_links(conn, entity_type, entity_id):
+    """Forget a deleted record's categories."""
+    conn.execute(
+        "DELETE FROM focus_category_link WHERE entity_type=? AND entity_id=?",
+        (entity_type, entity_id))
+
+
+def focus_category_usage(conn, name):
+    """How many systems and flows carry this category."""
+    out = {}
+    for table, key in FOCUS_ENTITIES:
+        out[table] = conn.execute(
+            f"""SELECT COUNT(*) FROM focus_category_link l
+                 JOIN {table} t ON t.{key} = l.entity_id
+                WHERE l.entity_type=? AND l.category_name=?""",
+            (table, name)).fetchone()[0]
+    return out
+
+
+def rename_focus_category(conn, old, new, updated_by=None):
+    """Rename a category, carrying its links across.
+
+    Three statements, in this order, and the order is the whole thing: the
+    link rows hold the name as a foreign key, so the new row has to exist
+    before anything can point at it and the old one cannot go until nothing
+    does. Insert, repoint, delete.
+
+    Deliberately not an ``ON UPDATE CASCADE`` on that key:
+    `gen_harness_schema.py` translates ``REFERENCES`` and nothing else, so a
+    cascade would exist in production and not in the test harness — the
+    divergence this file keeps recording. Written out here, it behaves the
+    same in both.
+
+    Returns how many link rows moved.
+    """
+    row = conn.execute(
+        "SELECT * FROM focus_category WHERE category_name=?", (old,)).fetchone()
+    now = iso(utcnow())
+    conn.execute(
+        """INSERT INTO focus_category
+             (category_name, description, sort_order,
+              created_date, updated_date, updated_by)
+           VALUES (?,?,?,?,?,?)""",
+        (new, row["description"], row["sort_order"],
+         row["created_date"], now, updated_by))
+    n = conn.execute(
+        "SELECT COUNT(*) FROM focus_category_link WHERE category_name=?",
+        (old,)).fetchone()[0]
+    conn.execute(
+        "UPDATE focus_category_link SET category_name=? WHERE category_name=?",
+        (new, old))
+    conn.execute(
+        "DELETE FROM focus_category WHERE category_name=?", (old,))
+    return n
 
 
 def get_task_types(conn=None):
@@ -2969,11 +3201,16 @@ if HAS_TORNADO:
                                  s.origin_id, s.system_id)) AS schema_table_count
                        FROM system s WHERE {where} ORDER BY s.system_id""",
                     params).fetchall()
+                out = rows_to_list(rows)
+                links = focus_links_for(conn, "system",
+                                        [r["system_id"] for r in out])
+                for r in out:
+                    r["focus_categories"] = links.get(r["system_id"], [])
             except scenarios.ScenarioError as e:
                 conn.close()
                 return self.fail(e.status, e.message)
             conn.close()
-            self.write_json(rows_to_list(rows))
+            self.write_json(out)
 
         def post(self):
             data = self.get_json_body()
@@ -3009,6 +3246,11 @@ if HAS_TORNADO:
             if stype not in valid:
                 conn.close()
                 return self.fail(400, f"'{stype}' is not a known system type.")
+            if "focus_categories" in data:
+                bad = check_focus_categories(conn, data["focus_categories"])
+                if bad:
+                    conn.close()
+                    return self.fail(400, bad)
             now = datetime.datetime.now().isoformat()
             conn.execute("""INSERT INTO system (system_id,name,description,system_type,vendor,technology,
                 environment,managed_by,owner_id,organization,contains_pii,ferpa_protected,status,notes,
@@ -3039,6 +3281,8 @@ if HAS_TORNADO:
                  now, now, self.scenario_id,
                  change_state_for_new(self, data)))
             self.stamp_author(conn, "system", "system_id", sid, creating=True)
+            cats = set_focus_links(conn, "system", sid,
+                                   data.get("focus_categories"))
             row = conn.execute("SELECT * FROM system WHERE system_id=?", (sid,)).fetchone()
             self.audit_create(conn, "system", sid, dict(row))
             if row["system_type"] == MANUAL_ENTRY:
@@ -3047,7 +3291,9 @@ if HAS_TORNADO:
             conn.commit()
             conn.close()
             self.set_status(201)
-            self.write_json(row_to_dict(row))
+            out = row_to_dict(row)
+            out["focus_categories"] = cats
+            self.write_json(out)
 
     class SystemHandler(BaseAPIHandler):
         SCENARIO_AWARE = True
@@ -3072,9 +3318,12 @@ if HAS_TORNADO:
                              s.origin_id, s.system_id)) AS schema_table_count
                    FROM system s WHERE s.system_id=? AND {where}""",
                 (sid,) + params).fetchone()
+            cats = focus_links_of(conn, "system", sid) if row else []
             conn.close()
             if row:
-                self.write_json(row_to_dict(row))
+                out = row_to_dict(row)
+                out["focus_categories"] = cats
+                self.write_json(out)
             else:
                 self.set_status(404)
                 self.write_json({"error": "Not found"})
@@ -3117,6 +3366,11 @@ if HAS_TORNADO:
                 conn.close()
                 return self.fail(400, f"These fields are required: {', '.join(gaps)}.",
                                  missing=gaps)
+            if "focus_categories" in data:
+                bad = check_focus_categories(conn, data["focus_categories"])
+                if bad:
+                    conn.close()
+                    return self.fail(400, bad)
             fields = []
             vals = []
             for key in self.SYSTEM_FIELDS:
@@ -3130,6 +3384,18 @@ if HAS_TORNADO:
                 vals.append(self.current_user["user_id"])
                 vals.append(sid)
                 conn.execute(f"UPDATE system SET {','.join(fields)} WHERE system_id=?", vals)
+            # Categories are not columns, so they are written outside the
+            # field tuple — the same way a task's dependencies are. Changing
+            # only a category still counts as an edit, hence `cats_changed`:
+            # without it a record whose tags moved inside a scenario would
+            # not be marked Modified.
+            cats_changed = False
+            cats = focus_links_of(conn, "system", sid)
+            if "focus_categories" in data:
+                wanted = clean_focus_names(data["focus_categories"])
+                if sorted(wanted) != sorted(cats):
+                    cats = set_focus_links(conn, "system", sid, wanted)
+                    cats_changed = True
             if "proposed" in data and self.scenario_id is not None:
                 # Never overwrite "removed" from here. The Proposed checkbox
                 # wrote change_state unconditionally, so saving a retired
@@ -3142,7 +3408,7 @@ if HAS_TORNADO:
                     "WHERE system_id=? AND scenario_id=? AND change_state!=?",
                     (scenarios.PROPOSED if data["proposed"] else scenarios.UNCHANGED,
                      sid, self.scenario_id, scenarios.REMOVED))
-            elif fields:
+            elif fields or cats_changed:
                 mark_modified(conn, "system", "system_id", sid, self.scenario_id)
             row = conn.execute("SELECT * FROM system WHERE system_id=?", (sid,)).fetchone()
             # Position changes are excluded from the audit: dragging a node is a
@@ -3153,9 +3419,18 @@ if HAS_TORNADO:
             if row["system_type"] == MANUAL_ENTRY:
                 ensure_field_list_resource(self, conn, sid)
                 sync_manual_entry(self, conn, sid, data)
+            if cats_changed:
+                audit.record_event(
+                    conn, self.current_user, audit.UPDATE, "system", sid,
+                    summary=("Focus categories set to " +
+                             (", ".join(cats) if cats else "none")),
+                    scenario_id=self.scenario_id,
+                    ip_address=self.client_ip(), user_agent=self.user_agent())
             conn.commit()
             conn.close()
-            self.write_json(row_to_dict(row))
+            out = row_to_dict(row)
+            out["focus_categories"] = cats
+            self.write_json(out)
 
         def delete(self, sid):
             conn = get_db()
@@ -3211,6 +3486,7 @@ if HAS_TORNADO:
             conn.execute("DELETE FROM resource WHERE entity_type='system' AND entity_id=?",
                          (sid,))
             delete_tasks_for(conn, "system", sid)
+            drop_focus_links(conn, "system", sid)
             conn.execute("DELETE FROM system WHERE system_id=?", (sid,))
             self.audit_delete(conn, "system", sid, dict(before))
             conn.commit()
@@ -3236,8 +3512,13 @@ if HAS_TORNADO:
                 JOIN system s2 ON f.destination_system_id=s2.system_id
                 WHERE {where}
                 ORDER BY f.flow_id""", params).fetchall()
+            out = rows_to_list(rows)
+            links = focus_links_for(conn, "data_flow",
+                                    [r["flow_id"] for r in out])
+            for r in out:
+                r["focus_categories"] = links.get(r["flow_id"], [])
             conn.close()
-            self.write_json(rows_to_list(rows))
+            self.write_json(out)
 
         def post(self):
             data = self.get_json_body()
@@ -3261,6 +3542,11 @@ if HAS_TORNADO:
             else:
                 num = 1
             fid = scenarios.scoped_id(self.scenario_id, f"PL-{num:03d}")
+            if "focus_categories" in data:
+                bad = check_focus_categories(conn, data["focus_categories"])
+                if bad:
+                    conn.close()
+                    return self.fail(400, bad)
             now = datetime.datetime.now().isoformat()
             conn.execute("""INSERT INTO data_flow (flow_id,name,description,source_system_id,
                 destination_system_id,direction,frequency,transfer_method,format,transformation_steps,
@@ -3299,12 +3585,14 @@ if HAS_TORNADO:
                 conn, self.scenario_id, data.get('source_system_id'),
                 data.get('destination_system_id')) if self.scenario_id else []
             self.stamp_author(conn, "data_flow", "flow_id", fid, creating=True)
+            cats = set_focus_links(conn, "data_flow", fid,
+                                   data.get("focus_categories"))
             row = conn.execute("SELECT * FROM data_flow WHERE flow_id=?", (fid,)).fetchone()
             self.audit_create(conn, "data_flow", fid, dict(row))
             conn.commit()
             conn.close()
             self.set_status(201)
-            out = {"flow_id": fid}
+            out = {"flow_id": fid, "focus_categories": cats}
             if revealed:
                 # Told to the user, not done silently: they hid these, so they
                 # should know why they are back.
@@ -3332,16 +3620,18 @@ if HAS_TORNADO:
                 FROM flow_element fe JOIN data_element e ON fe.element_id=e.element_id
                 WHERE fe.flow_id=? AND {fe_where} ORDER BY e.element_id""",
                 (fid,) + fe_params).fetchall()
+            cats = focus_links_of(conn, "data_flow", fid) if row else []
             conn.close()
             if row:
                 result = row_to_dict(row)
                 result['elements'] = rows_to_list(elements)
+                result['focus_categories'] = cats
                 self.write_json(result)
             else:
                 self.set_status(404)
                 self.write_json({"error": "Not found"})
 
-        FLOW_FIELDS = ('name','description','source_system_id','destination_system_id','direction',
+        FLOW_FIELDS =('name','description','source_system_id','destination_system_id','direction',
                        'frequency','transfer_method','format','transformation_steps','business_rules',
                        'validations','error_handling','contains_pii','ferpa_protected','regulatory_driver',
                        'agreement_id','owner_id','status','known_issues',
@@ -3377,6 +3667,11 @@ if HAS_TORNADO:
                 conn.close()
                 return self.fail(400, f"These fields are required: {', '.join(gaps)}.",
                                  missing=gaps)
+            if "focus_categories" in data:
+                bad = check_focus_categories(conn, data["focus_categories"])
+                if bad:
+                    conn.close()
+                    return self.fail(400, bad)
             fields = []
             vals = []
             for key in self.FLOW_FIELDS:
@@ -3398,6 +3693,15 @@ if HAS_TORNADO:
                 vals.append(self.current_user["user_id"])
                 vals.append(fid)
                 conn.execute(f"UPDATE data_flow SET {','.join(fields)} WHERE flow_id=?", vals)
+            # Written outside the field tuple, because categories are not
+            # columns. See the same block in SystemHandler.put.
+            cats_changed = False
+            cats = focus_links_of(conn, "data_flow", fid)
+            if "focus_categories" in data:
+                wanted = clean_focus_names(data["focus_categories"])
+                if sorted(wanted) != sorted(cats):
+                    cats = set_focus_links(conn, "data_flow", fid, wanted)
+                    cats_changed = True
             if "proposed" in data and self.scenario_id is not None:
                 # Never overwrite "removed" from here. The Proposed checkbox
                 # wrote change_state unconditionally, so saving a retired
@@ -3410,11 +3714,18 @@ if HAS_TORNADO:
                     "WHERE flow_id=? AND scenario_id=? AND change_state!=?",
                     (scenarios.PROPOSED if data["proposed"] else scenarios.UNCHANGED,
                      fid, self.scenario_id, scenarios.REMOVED))
-            elif fields:
+            elif fields or cats_changed:
                 mark_modified(conn, "data_flow", "flow_id", fid, self.scenario_id)
             after_row = conn.execute("SELECT * FROM data_flow WHERE flow_id=?", (fid,)).fetchone()
             self.audit_update(conn, "data_flow", fid, before, dict(after_row),
                               fields=self.FLOW_FIELDS)
+            if cats_changed:
+                audit.record_event(
+                    conn, self.current_user, audit.UPDATE, "data_flow", fid,
+                    summary=("Focus categories set to " +
+                             (", ".join(cats) if cats else "none")),
+                    scenario_id=self.scenario_id,
+                    ip_address=self.client_ip(), user_agent=self.user_agent())
             conn.commit()
             # Re-read the full flow with joins
             row = conn.execute("""SELECT f.*, s1.name as source_name, s2.name as dest_name
@@ -3429,6 +3740,7 @@ if HAS_TORNADO:
             if row:
                 result = row_to_dict(row)
                 result['elements'] = rows_to_list(elements)
+                result['focus_categories'] = cats
                 self.write_json(result)
             else:
                 self.set_status(404)
@@ -3464,9 +3776,11 @@ if HAS_TORNADO:
                         fields=["change_state"])
                     conn.commit()
                     return self.write_json({"flow_id": fid, "change_state": state})
-                # Its links to data elements, its attached resources and its
-                # tasks go with it; nothing else references a flow.
+                # Its links to data elements and to focus categories, its
+                # attached resources and its tasks go with it; nothing else
+                # references a flow.
                 conn.execute("DELETE FROM flow_element WHERE flow_id=?", (fid,))
+                drop_focus_links(conn, "data_flow", fid)
                 conn.execute("DELETE FROM resource_version WHERE resource_id IN "
                              "(SELECT resource_id FROM resource "
                              " WHERE entity_type='data_flow' AND entity_id=?)", (fid,))
@@ -4497,6 +4811,148 @@ if HAS_TORNADO:
             finally:
                 conn.close()
             self.write_json({"types": types})
+
+    # --- Focus categories -------------------------------------------------
+    class FocusCategoriesHandler(BaseAPIHandler):
+        """The list a SuperAdmin maintains. Readable by anyone, because the
+        diagram's category picker needs it and every signed-in user sees
+        the diagram."""
+        READ_ROLE = permissions.VIEWER
+        WRITE_ROLE = permissions.SUPERADMIN
+
+        def get(self):
+            conn = get_db()
+            try:
+                cats = get_focus_categories(conn)
+                for c in cats:
+                    use = focus_category_usage(conn, c["category_name"])
+                    c["in_use_systems"] = use["system"]
+                    c["in_use_flows"] = use["data_flow"]
+            finally:
+                conn.close()
+            self.write_json({"categories": cats})
+
+        def post(self):
+            data = self.get_json_body() or {}
+            name = (data.get("category_name") or "").strip()
+            if not name:
+                return self.fail(400, "A category name is required.")
+            conn = get_db()
+            try:
+                if conn.execute(
+                        "SELECT 1 FROM focus_category WHERE category_name=?",
+                        (name,)).fetchone():
+                    return self.fail(
+                        409, f"A category called '{name}' already exists.")
+                top = conn.execute("SELECT COALESCE(MAX(sort_order),0) AS m "
+                                   "FROM focus_category").fetchone()
+                now = iso(utcnow())
+                conn.execute(
+                    """INSERT INTO focus_category
+                         (category_name, description, sort_order,
+                          created_date, updated_date, updated_by)
+                       VALUES (?,?,?,?,?,?)""",
+                    (name, data.get("description"), int(top["m"]) + 10, now, now,
+                     self.current_user["user_id"]))
+                self.audit_create(conn, "focus_category", name,
+                                  {"category_name": name,
+                                   "description": data.get("description")})
+                conn.commit()
+                cats = get_focus_categories(conn)
+            finally:
+                conn.close()
+            self.set_status(201)
+            self.write_json({"categories": cats})
+
+    class FocusCategoryHandler(BaseAPIHandler):
+        READ_ROLE = permissions.SUPERADMIN
+        WRITE_ROLE = permissions.SUPERADMIN
+
+        def put(self, name):
+            data = self.get_json_body() or {}
+            conn = get_db()
+            try:
+                before = conn.execute(
+                    "SELECT * FROM focus_category WHERE category_name=?",
+                    (name,)).fetchone()
+                if not before:
+                    return self.fail(404, "Not found")
+                before = dict(before)
+                new_name = (data.get("category_name") or name).strip()
+                if not new_name:
+                    return self.fail(400, "A category name is required.")
+
+                fields, vals = [], []
+                if "description" in data:
+                    fields.append("description=?")
+                    vals.append(data["description"])
+                if fields:
+                    fields += ["updated_date=?", "updated_by=?"]
+                    vals += [iso(utcnow()), self.current_user["user_id"], name]
+                    conn.execute(
+                        f"UPDATE focus_category SET {','.join(fields)} "
+                        f"WHERE category_name=?", vals)
+
+                renamed = 0
+                if new_name != name:
+                    if conn.execute(
+                            "SELECT 1 FROM focus_category WHERE category_name=?",
+                            (new_name,)).fetchone():
+                        return self.fail(
+                            409, f"A category called '{new_name}' already exists.")
+                    # Links hold the category by name, so the rename has to
+                    # carry them across or every tagged record is orphaned.
+                    renamed = rename_focus_category(
+                        conn, name, new_name, self.current_user["user_id"])
+
+                after = dict(conn.execute(
+                    "SELECT * FROM focus_category WHERE category_name=?",
+                    (new_name,)).fetchone())
+                self.audit_update(conn, "focus_category", new_name, before, after,
+                                  fields=("category_name", "description"))
+                if renamed:
+                    audit.record_event(
+                        conn, self.current_user, audit.UPDATE, "system", None,
+                        summary=(f"Focus category renamed '{name}' -> "
+                                 f"'{new_name}'; {renamed} record(s) updated"),
+                        ip_address=self.client_ip(),
+                        user_agent=self.user_agent())
+                conn.commit()
+                cats = get_focus_categories(conn)
+            finally:
+                conn.close()
+            self.write_json({"categories": cats, "renamed_records": renamed})
+
+        def delete(self, name):
+            conn = get_db()
+            try:
+                before = conn.execute(
+                    "SELECT * FROM focus_category WHERE category_name=?",
+                    (name,)).fetchone()
+                if not before:
+                    return self.fail(404, "Not found")
+                use = focus_category_usage(conn, name)
+                total = use["system"] + use["data_flow"]
+                if total:
+                    return self.fail(
+                        409, f"{use['system']} system(s) and "
+                             f"{use['data_flow']} data flow(s) are tagged "
+                             f"'{name}'. Remove it from them first.")
+                # The guard above counts links that resolve to a live record.
+                # A link whose record has since gone would still hold the
+                # foreign key, so clear those first rather than letting the
+                # delete fail on a row nothing can see.
+                conn.execute(
+                    "DELETE FROM focus_category_link WHERE category_name=?",
+                    (name,))
+                conn.execute("DELETE FROM focus_category WHERE category_name=?",
+                             (name,))
+                self.audit_delete(conn, "focus_category", name, dict(before))
+                conn.commit()
+                cats = get_focus_categories(conn)
+            finally:
+                conn.close()
+            self.write_json({"categories": cats})
 
     class DeleteImpactHandler(BaseAPIHandler):
         """What deleting this record would destroy, before deciding to.
@@ -9376,6 +9832,8 @@ if HAS_TORNADO:
             (r"/api/preferences", PreferencesHandler),
             (r"/api/system-types", SystemTypesHandler),
             (r"/api/system-types/([^/]+)", SystemTypeHandler),
+            (r"/api/focus-categories", FocusCategoriesHandler),
+            (r"/api/focus-categories/([^/]+)", FocusCategoryHandler),
             (r"/api/task-types", TaskTypesHandler),
             (r"/api/task-types/([^/]+)", TaskTypeHandler),
             # Tasks. The copy route sits above the bare id so it cannot be
@@ -9488,6 +9946,10 @@ if __name__ == "__main__":
     ensure_releases()
     ensure_field_definitions()
     ensure_task_types()
+    _cats = focus_category_count()
+    print(f"Focus categories: {_cats} configured"
+          + ("" if _cats else " (add them in Preferences to use category focus"
+                             " mode on the diagram)"), flush=True)
     bootstrap_superadmin()
 
     port = int(os.environ.get("PORT", 8765))

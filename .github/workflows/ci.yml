@@ -59,6 +59,16 @@ jobs:
       - name: Migration 0010 data conversion
         run: python3 tools/tests/t_migration_0010.py
 
+      # The harness schema generator. Also server-free: it runs the tool over
+      # fixtures and over the real migrations. It belongs in CI rather than
+      # only in the checklist because everything this generator fails to
+      # translate is ABSENT from the harness rather than wrong in it, so the
+      # damage shows up later as a suite failing for an unrelated-looking
+      # reason. Three of its bugs were found by hand on one day; this is what
+      # finds the fourth.
+      - name: Harness schema generator
+        run: python3 tools/tests/t_genschema.py
+
   # ---------------------------------------------------------------------------
   babel:
     name: JSX compiles (real Babel)
@@ -399,7 +409,8 @@ jobs:
           #                       reads the SQLite file directly. Its docstring
           #                       says so and it is absent from the checklist.
           #   t_migration_0010.py needs no server; it runs in the checks job.
-          exclude='t_publish.py t_migration_0010.py'
+          #   t_genschema.py      likewise - it drives a tool, not the app.
+          exclude='t_publish.py t_migration_0010.py t_genschema.py'
           suites=''
           for f in tools/tests/t_*.py; do
             name=$(basename "$f")

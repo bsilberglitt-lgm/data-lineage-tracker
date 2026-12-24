@@ -27,6 +27,12 @@ lineage.db-shm
 # file rather than in chat so the value is somewhere you can look it up.
 vpat/test-accounts.local.txt
 
+# The revert copy taken before category focus mode was built. Kept on disk
+# deliberately until the feature has had some use, and untracked so that
+# `git add -A` — which is how a release is committed here — cannot put a
+# second copy of the whole frontend into the repository.
+static/index.html.prototype-backup
+
 # Python
 __pycache__/
 *.pyc
